@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// e1ctl Omarchy plugin — panel: hero, sync, recordings, programs, service.
+// e1ctl Omarchy plugin — panel: a recordings-first library.
 //
-// Thin view over Api.js / Model.js. The bar widget owns the state machine and
-// the single sync owner; the panel fetches the heavier lists when it opens.
+// The recordings list is the content; the pen's status is a thin context
+// strip. Sync, programs, device details and service live in a folded
+// "Advanced" section. The bar widget owns the state machine and the single
+// sync owner.
 
 import QtQuick
 import QtQuick.Layouts
@@ -49,7 +51,8 @@ Panel {
   property string noticeText: ""
   property string errorText: ""
   property bool actionBusy: false
-  property int selectedRow: -1
+  property string selectedId: ""
+  property bool advancedOpen: false
 
   readonly property string server: setting("server", "http://127.0.0.1:8787")
   readonly property string deviceSerial: setting("device", "")
@@ -62,22 +65,7 @@ Panel {
   readonly property color accent: Commons.Color.accent
   readonly property string fontFamily: panel.bar ? panel.bar.fontFamily : Style.font.family
 
-  readonly property var filterStates: [
-    { key: "all", label: "panel.recordings.all" },
-    { key: "copied", label: "panel.recordings.copied" },
-    { key: "on-pen", label: "panel.recordings.onPen" },
-    { key: "recording", label: "panel.recordings.recording" },
-    { key: "too-short", label: "panel.recordings.tooShort" },
-    { key: "failed", label: "panel.recordings.failed" }
-  ]
-
-  readonly property var sortedRows: {
-    var rows = Model.filterRecordings(panel.recordings, { query: panel.query, state: panel.stateFilter })
-    return Model.sortRecordings(rows)
-  }
-
-  readonly property var displayRows: Model.clipRows(panel.sortedRows, panel.visibleCount)
-
+  // ------------------------------------------------------------ derived data
   readonly property string deviceTitle: {
     var dev = Model.deviceOf(panel.status)
     if (dev) return Model.oneLine(dev.model || dev.sn || "E1", 120)
@@ -86,37 +74,77 @@ Panel {
     return strings.t("panel.title")
   }
 
-  readonly property string deviceSN: {
+  readonly property string deviceSubtitle: {
+    if (panel.transport === "offline") return strings.t("panel.offline.body")
+    if (panel.transport === "no-device") return strings.t("panel.noDevice.advice")
+    var parts = []
     var dev = Model.deviceOf(panel.status)
-    if (dev && dev.sn) return Model.oneLine(dev.sn, 120)
-    if (dev && dev.serial) return Model.oneLine(dev.serial, 120)
-    return ""
+    if (dev) {
+      parts.push(Model.batteryText(dev))
+      parts.push(strings.t(Model.clockLabel(dev.clock)))
+      if (dev.ssid) parts.push(Model.oneLine(dev.ssid, 60))
+    }
+    return parts.length ? parts.join(" · ") : strings.t("panel.title")
   }
 
-  readonly property string batteryDetail: {
+  readonly property real batteryPercent: {
     var dev = Model.deviceOf(panel.status)
-    if (!dev) return "--"
-    var text = Model.batteryText(dev)
-    if (dev.charging) text += " · " + strings.t("panel.hero.charging")
-    return text
+    return dev && typeof dev.battery === "number" ? dev.battery : 0
   }
 
-  readonly property string lastSyncText: {
-    if (panel.status && panel.status.lastSync)
-      return Model.relativeTime(panel.status.lastSync)
-    return strings.t("panel.sync.never")
+  readonly property bool charging: {
+    var dev = Model.deviceOf(panel.status)
+    return !!(dev && dev.charging)
   }
 
-  readonly property string lastResultText: {
-    var summary = panel.hostWidget ? panel.hostWidget.lastSummary : null
-    if (summary) return Model.summaryText(summary)
-    return strings.t("panel.sync.empty")
+  readonly property string freeText: {
+    var dev = Model.deviceOf(panel.status)
+    return dev && typeof dev.freeBytes === "number" ? Model.formatBytes(dev.freeBytes) : "--"
   }
 
-  readonly property var heroChips: {
+  readonly property var filteredRows: {
+    var rows = Model.filterRecordings(panel.recordings, { query: panel.query, state: panel.stateFilter })
+    return Model.sortRecordings(rows)
+  }
+
+  readonly property var visibleRows: Model.clipRows(panel.filteredRows, panel.visibleCount)
+
+  readonly property var dayGroups: Model.groupByDay(panel.visibleRows, Commons.I18n.formatLocale)
+
+  readonly property var counts: Model.countByState(panel.recordings)
+
+  readonly property var filterStates: [
+    { key: "all", label: "panel.recordings.all", count: panel.counts.all },
+    { key: "copied", label: "panel.recordings.copied", count: panel.counts.copied },
+    { key: "on-pen", label: "panel.recordings.onPen", count: panel.counts["on-pen"] },
+    { key: "recording", label: "panel.recordings.recording", count: panel.counts.recording },
+    { key: "too-short", label: "panel.recordings.tooShort", count: panel.counts["too-short"] },
+    { key: "failed", label: "panel.recordings.failed", count: panel.counts.failed }
+  ]
+
+  readonly property var summaryStats: {
+    var p = Model.durationParts(Model.totalDuration(panel.recordings))
+    var value
+    var unit
+    if (p.hours > 0) {
+      value = Commons.I18n.formatNumber(p.hours + p.minutes / 60, 1)
+      unit = strings.t("summary.hours")
+    } else {
+      value = Commons.I18n.formatNumber(p.minutes)
+      unit = strings.t("summary.minutes")
+    }
+    return [
+      { value: Commons.I18n.formatNumber(panel.recordings.length), label: strings.t("summary.recordings") },
+      { value: value + " " + unit, label: strings.t("summary.totalDuration") },
+      { value: panel.freeText, label: strings.t("summary.freeSpace") }
+    ]
+  }
+
+  readonly property var deviceChips: {
     var chips = []
     var dev = Model.deviceOf(panel.status)
     if (dev) {
+      if (dev.sn) chips.push({ text: Model.oneLine(dev.sn, 60), tone: "plain" })
       chips.push({ text: strings.t(Model.clockLabel(dev.clock)),
                    tone: (dev.clock === "synced" || dev.clock === "rtc_ok") ? "ok" : "warn" })
       if (typeof dev.freeBytes === "number")
@@ -124,15 +152,6 @@ Panel {
                      tone: dev.freeBytes < Model.LOW_FREE_BYTES ? "warn" : "ok" })
       if (dev.firmware) chips.push({ text: Model.oneLine(dev.firmware, 60), tone: "plain" })
       if (dev.ssid) chips.push({ text: Model.oneLine(dev.ssid, 60), tone: "plain" })
-    }
-    var programs = panel.programs
-    if (programs) {
-      chips.push({ text: strings.t("panel.programs.clock") + " · " + strings.t(Model.programLabel(programs.clock)),
-                   tone: programs.clock === "current" ? "ok" : (programs.clock === "outdated" ? "warn" : "plain") })
-      chips.push({ text: strings.t("panel.programs.uploader") + " · " + strings.t(Model.programLabel(programs.uploader)),
-                   tone: programs.uploader === "current" ? "ok" : (programs.uploader === "outdated" ? "warn" : "plain") })
-      chips.push({ text: strings.t("panel.programs.hook") + " · " + strings.t(Model.programLabel(programs.hook)),
-                   tone: programs.hook === "current" ? "ok" : (programs.hook === "outdated" ? "warn" : "plain") })
     }
     return chips
   }
@@ -150,6 +169,25 @@ Panel {
     ]
   }
 
+  readonly property string lastSyncText: {
+    if (panel.status && panel.status.lastSync)
+      return Model.relativeTime(panel.status.lastSync)
+    return strings.t("panel.sync.never")
+  }
+
+  readonly property string lastResultText: {
+    var summary = panel.hostWidget ? panel.hostWidget.lastSummary : null
+    if (summary) return Model.summaryText(summary)
+    return strings.t("panel.sync.empty")
+  }
+
+  readonly property string syncProgressText: {
+    var p = panel.progress
+    if (!p) return ""
+    if (p.file) return strings.t("panel.sync.copying") + " " + p.file + " (" + p.done + "/" + p.total + ")"
+    return strings.t("panel.sync.now") + "…"
+  }
+
   function chipColor(tone) {
     if (tone === "warn") return Qt.rgba(panel.urgent.r, panel.urgent.g, panel.urgent.b, 0.18)
     if (tone === "ok") return Qt.rgba(panel.accent.r, panel.accent.g, panel.accent.b, 0.15)
@@ -160,6 +198,16 @@ Panel {
     if (tone === "warn") return panel.urgent
     if (tone === "ok") return panel.accent
     return panel.foreground
+  }
+
+  function dayLabel(group) {
+    if (group.isToday) return strings.t("day.today")
+    if (group.isYesterday) return strings.t("day.yesterday")
+    return group.dateText
+  }
+
+  function toggleAdvanced() {
+    panel.advancedOpen = !panel.advancedOpen
   }
 
   // ------------------------------------------------------------ data intake
@@ -176,13 +224,13 @@ Panel {
     if (nextTransport !== "ok") {
       panel.programs = null
       panel.recordings = []
+      panel.selectedId = ""
     }
     panel.errorText = ""
   }
 
   function applyJobs(jobs) {
     panel.jobs = jobs
-    if (panel.selectedRow >= panel.displayRows.length) panel.selectedRow = -1
   }
 
   function applyProgress(value) {
@@ -198,7 +246,6 @@ Panel {
   function onJobFinished(jobState, error, jobs) {
     panel.jobs = jobs || panel.jobs
     panel.progress = null
-    panel.selectedRow = -1
     if (jobState === "failed") panel.errorText = Model.oneLine(error, 300)
     panel.fetchRecordings()
   }
@@ -342,7 +389,6 @@ Panel {
   }
 
   // Until POST /v1/recordings/{id}/pull exists, Copy shells out to e1ctl.
-  // e1ctl is the single sync owner only when the HTTP route is unavailable.
   function copyRecording(row) {
     if (!row || !row.id) return
     panel.noticeText = strings.t("panel.recordings.copyHint")
@@ -351,30 +397,37 @@ Panel {
 
   // -------------------------------------------------------------- keyboard
   function moveCursor(dx, dy) {
-    var n = panel.displayRows.length
-    if (n === 0) {
-      panel.selectedRow = -1
+    var rows = panel.filteredRows
+    if (rows.length === 0) {
+      panel.selectedId = ""
       return
     }
-    var next = panel.selectedRow + dy
-    panel.selectedRow = Math.max(-1, Math.min(n - 1, next))
+    var idx = -1
+    if (panel.selectedId !== "") {
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i].id === panel.selectedId) { idx = i; break }
+      }
+    }
+    if (idx < 0) {
+      panel.selectedId = dy >= 0 ? rows[0].id : rows[rows.length - 1].id
+      return
+    }
+    var next = Math.max(0, Math.min(rows.length - 1, idx + dy))
+    panel.selectedId = rows[next].id
   }
 
   function activateCursor() {
-    if (panel.selectedRow < 0 || panel.selectedRow >= panel.displayRows.length) return
-    var row = panel.displayRows[panel.selectedRow]
-    if (row.localPath) panel.playRecording(row)
-    else panel.copyRecording(row)
+    var rows = panel.filteredRows
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] && rows[i].id === panel.selectedId) {
+        if (rows[i].localPath) panel.playRecording(rows[i])
+        else panel.copyRecording(rows[i])
+        return
+      }
+    }
   }
 
   // ------------------------------------------------------------------ view
-  readonly property string syncProgressText: {
-    var p = panel.progress
-    if (!p) return ""
-    if (p.file) return strings.t("panel.sync.copying") + " " + p.file + " (" + p.done + "/" + p.total + ")"
-    return strings.t("panel.sync.now") + "…"
-  }
-
   onOpenedChanged: {
     if (opened) panel.refreshAll()
     else if (panel.hostWidget && panel.hostWidget.refresh) panel.hostWidget.refresh()
@@ -401,8 +454,9 @@ Panel {
       onTextKey: function(text) {
         if (text === "s" || text === "S") panel.startSync()
         else if (text === "r" || text === "R") panel.refreshAll()
-        else if (text === "/") filterField.forceActiveFocus()
+        else if (text === "/" || text === "f" || text === "F") filterField.forceActiveFocus()
         else if (text === "d" || text === "D") panel.dryRun = !panel.dryRun
+        else if (text === "a" || text === "A") panel.toggleAdvanced()
       }
 
       Flickable {
@@ -419,41 +473,107 @@ Panel {
           width: panelScroll.width
           spacing: Style.space(8)
 
-          // ----------------------------------------------------------- hero
-          PanelHero {
+          // ------------------------------------------------ context strip
+          Item {
             width: parent.width
-            title: panel.deviceTitle
-            meta: panel.deviceSN
-            detail: panel.batteryDetail
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
-            iconComponent: Component {
-              Text {
-                textFormat: Text.PlainText
-                text: panel.iconGlyph
-                color: panel.accent
-                font.family: panel.fontFamily
-                font.pixelSize: Style.font.display
+            height: Style.space(52)
+
+            RowLayout {
+              anchors.fill: parent
+              anchors.margins: Style.space(6)
+              spacing: Style.space(10)
+
+              Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                width: Style.space(38)
+                height: Style.space(38)
+                radius: Style.cornerRadius
+                color: Style.normalFill
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: panel.iconGlyph
+                  color: panel.accent
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.subtitle
+                }
+              }
+
+              Column {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 0
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: panel.deviceTitle
+                  color: panel.foreground
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.subtitle
+                  font.bold: true
+                  elide: Text.ElideRight
+                }
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: panel.deviceSubtitle
+                  color: panel.foreground
+                  opacity: 0.65
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.caption
+                  elide: Text.ElideRight
+                }
+              }
+
+              BatteryRing {
+                Layout.alignment: Qt.AlignVCenter
+                percent: panel.batteryPercent
+                charging: panel.charging
+                ringColor: panel.accent
+              }
+
+              PanelActionButton {
+                Layout.alignment: Qt.AlignVCenter
+                iconText: "⟳"
+                tooltipText: strings.t("panel.sync.now")
+                foreground: panel.foreground
+                fontFamily: panel.fontFamily
+                onClicked: panel.startSync()
+              }
+
+              PanelActionButton {
+                Layout.alignment: Qt.AlignVCenter
+                iconText: panel.advancedOpen ? "▾" : "▸"
+                tooltipText: strings.t("panel.advanced.title")
+                foreground: panel.foreground
+                fontFamily: panel.fontFamily
+                onClicked: panel.toggleAdvanced()
               }
             }
           }
 
-          Flow {
-            width: content.width
-            spacing: Style.space(6)
+          // ---------------------------------------------------- summary
+          RowLayout {
+            width: parent.width
+            spacing: Style.space(8)
             Repeater {
-              model: panel.heroChips
-              delegate: Rectangle {
-                width: chipText.implicitWidth + Style.space(10)
-                height: chipText.implicitHeight + Style.space(6)
-                radius: Style.cornerRadius
-                color: panel.chipColor(modelData.tone)
+              model: panel.summaryStats
+              delegate: Column {
+                Layout.fillWidth: true
+                spacing: 0
                 Text {
-                  id: chipText
-                  anchors.centerIn: parent
                   textFormat: Text.PlainText
-                  text: modelData.text
-                  color: panel.chipForeground(modelData.tone)
+                  text: modelData.value
+                  color: panel.foreground
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  text: modelData.label
+                  color: panel.foreground
+                  opacity: 0.6
                   font.family: panel.fontFamily
                   font.pixelSize: Style.font.caption
                 }
@@ -461,175 +581,24 @@ Panel {
             }
           }
 
-          // ------------------------------------------------------ last sync
-          RowLayout {
-            width: parent.width
-            spacing: Style.space(8)
-            Text {
-              Layout.alignment: Qt.AlignVCenter
-              textFormat: Text.PlainText
-              text: strings.t("panel.hero.lastSync") + ": " + panel.lastSyncText
-              color: panel.foreground
-              opacity: 0.8
-              font.family: panel.fontFamily
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
-              Layout.fillWidth: true
-            }
-            Text {
-              Layout.alignment: Qt.AlignVCenter
-              textFormat: Text.PlainText
-              text: strings.t("panel.hero.recordings") + ": "
-                + (panel.status && typeof panel.status.recordingCount === "number"
-                  ? Commons.I18n.formatNumber(panel.status.recordingCount) : "--")
-              color: panel.foreground
-              opacity: 0.8
-              font.family: panel.fontFamily
-              font.pixelSize: Style.font.caption
-            }
-          }
-
-          PanelSeparator { width: parent.width; foreground: panel.foreground }
-
-          // ---------------------------------------------------------- sync
-          PanelSectionHeader {
-            width: parent.width
-            text: strings.t("panel.sync.title")
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
-          }
-
-          Button {
-            width: parent.width
-            text: strings.t("panel.sync.now")
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
-            active: panel.progress !== null
-            onClicked: panel.startSync()
-          }
-
-          Rectangle {
-            width: parent.width
-            height: Style.space(6)
-            radius: height / 2
-            color: Qt.rgba(panel.foreground.r, panel.foreground.g, panel.foreground.b, 0.15)
-            visible: panel.progress !== null
-            Rectangle {
-              width: parent.width * (panel.progress && panel.progress.total > 0
-                ? Math.min(1, panel.progress.done / panel.progress.total) : 0)
-              height: parent.height
-              radius: parent.radius
-              color: panel.accent
-            }
-          }
-
-          Text {
-            width: parent.width
-            visible: panel.progress !== null && panel.syncProgressText !== ""
-            textFormat: Text.PlainText
-            text: panel.syncProgressText
-            color: panel.foreground
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
-          }
-
-          Toggle {
-            width: parent.width
-            label: strings.t("panel.sync.dryRun")
-            checked: panel.dryRun
-            foreground: panel.foreground
-            accent: panel.accent
-            fontFamily: panel.fontFamily
-            onClicked: panel.dryRun = !panel.dryRun
-          }
-
-          RowLayout {
-            width: parent.width
-            spacing: Style.space(8)
-            Text {
-              Layout.fillWidth: true
-              Layout.alignment: Qt.AlignVCenter
-              textFormat: Text.PlainText
-              text: strings.t("panel.sync.minDuration") + ": " + panel.minDuration + strings.t("panel.sync.seconds")
-              color: panel.foreground
-              font.family: panel.fontFamily
-              font.pixelSize: Style.font.body
-              elide: Text.ElideRight
-            }
-            PanelActionButton {
-              Layout.alignment: Qt.AlignVCenter
-              iconText: "−"
-              tooltipText: "−"
-              foreground: panel.foreground
-              fontFamily: panel.fontFamily
-              enabled: panel.minDuration >= 5
-              onClicked: panel.stepMinDuration(-5)
-            }
-            PanelActionButton {
-              Layout.alignment: Qt.AlignVCenter
-              iconText: "+"
-              tooltipText: "+"
-              foreground: panel.foreground
-              fontFamily: panel.fontFamily
-              onClicked: panel.stepMinDuration(5)
-            }
-            PanelActionButton {
-              Layout.alignment: Qt.AlignVCenter
-              iconText: "✕"
-              tooltipText: strings.t("panel.sync.cancelUnavailable")
-              foreground: panel.foreground
-              fontFamily: panel.fontFamily
-              enabled: false
-            }
-          }
-
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            text: strings.t("panel.sync.lastResult") + ": " + panel.lastResultText
-            color: panel.foreground
-            opacity: 0.8
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.WordWrap
-          }
-
-          Repeater {
-            model: Model.clipRows(panel.jobs, 5)
-            RowLayout {
-              width: content.width
-              spacing: Style.space(8)
-              Text {
-                Layout.alignment: Qt.AlignVCenter
-                textFormat: Text.PlainText
-                text: strings.t(Model.jobLabel(modelData.State || modelData.state))
-                color: (modelData.State || modelData.state) === "failed" ? panel.urgent : panel.accent
-                font.family: panel.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-              Text {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                textFormat: Text.PlainText
-                text: Model.relativeTime(modelData.Created || modelData.created)
-                color: panel.foreground
-                opacity: 0.7
-                font.family: panel.fontFamily
-                font.pixelSize: Style.font.caption
-                elide: Text.ElideRight
+          // ----------------------------------------------------- filters
+          Flow {
+            width: content.width
+            spacing: Style.space(6)
+            Repeater {
+              model: panel.filterStates
+              delegate: Button {
+                text: strings.t(modelData.label) + " " + Commons.I18n.formatNumber(modelData.count)
+                active: panel.stateFilter === modelData.key
+                foreground: panel.foreground
+                fontFamily: panel.fontFamily
+                fontSize: Style.font.caption
+                onClicked: {
+                  panel.stateFilter = modelData.key
+                  panel.selectedId = ""
+                }
               }
             }
-          }
-
-          PanelSeparator { width: parent.width; foreground: panel.foreground }
-
-          // ---------------------------------------------------- recordings
-          PanelSectionHeader {
-            width: parent.width
-            text: strings.t("panel.recordings.title")
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
           }
 
           Item {
@@ -647,8 +616,6 @@ Panel {
               onTextChanged: panel.query = text
             }
 
-            // QtQuick's TextInput has no placeholderText in Qt 6; draw the
-            // hint ourselves and hide it once the field has text or focus.
             Text {
               anchors.left: parent.left
               anchors.leftMargin: Style.space(4)
@@ -663,25 +630,6 @@ Panel {
             }
           }
 
-          Flow {
-            width: content.width
-            spacing: Style.space(6)
-            Repeater {
-              model: panel.filterStates
-              delegate: Button {
-                text: strings.t(modelData.label)
-                active: panel.stateFilter === modelData.key
-                foreground: panel.foreground
-                fontFamily: panel.fontFamily
-                fontSize: Style.font.caption
-                onClicked: {
-                  panel.stateFilter = modelData.key
-                  panel.selectedRow = -1
-                }
-              }
-            }
-          }
-
           Text {
             width: parent.width
             visible: panel.recordingsError !== ""
@@ -693,94 +641,90 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          Text {
-            width: parent.width
-            visible: panel.recordingsError === "" && panel.displayRows.length === 0
-            textFormat: Text.PlainText
-            text: panel.query !== "" || panel.stateFilter !== "all"
-              ? strings.t("panel.recordings.emptyFiltered")
-              : strings.t("panel.recordings.empty")
-            color: panel.foreground
-            opacity: 0.7
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-
+          // -------------------------------------------------- the library
           Repeater {
-            model: panel.displayRows
-            delegate: Rectangle {
+            model: panel.dayGroups
+            delegate: Column {
               width: content.width
-              height: Math.max(Style.space(30), rowLayout.implicitHeight + Style.space(8))
-              radius: Style.cornerRadius
-              color: panel.selectedRow === index ? Style.selectedFill : "transparent"
+              spacing: Style.space(6)
 
-              RowLayout {
-                id: rowLayout
-                anchors.fill: parent
-                anchors.margins: Style.space(4)
+              Row {
+                width: parent.width
                 spacing: Style.space(8)
+                Rectangle {
+                  width: Style.space(3)
+                  height: Style.space(14)
+                  radius: width / 2
+                  color: panel.accent
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  text: panel.dayLabel(modelData)
+                  color: panel.foreground
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                }
+                Text {
+                  textFormat: Text.PlainText
+                  text: Commons.I18n.formatNumber(modelData.rows.length)
+                  color: panel.foreground
+                  opacity: 0.6
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+              }
 
-                Column {
-                  Layout.fillWidth: true
-                  Layout.alignment: Qt.AlignVCenter
-                  spacing: 0
-                  Text {
-                    width: parent.width
-                    textFormat: Text.PlainText
-                    text: modelData.title || modelData.wavPath || modelData.id || ""
-                    color: panel.foreground
-                    font.family: panel.fontFamily
-                    font.pixelSize: Style.font.body
-                    elide: Text.ElideRight
-                  }
-                  Text {
-                    width: parent.width
-                    textFormat: Text.PlainText
-                    text: Model.relativeTime(modelData.created) + " · "
-                      + Model.formatDuration(modelData.durationSec) + " · "
-                      + strings.t(Model.recordingStateKey(modelData.state))
-                      + (modelData.localPath ? " · " + strings.t("panel.recordings.local") : "")
-                    color: panel.foreground
-                    opacity: 0.7
-                    font.family: panel.fontFamily
-                    font.pixelSize: Style.font.caption
-                    elide: Text.ElideRight
-                  }
-                }
-
-                PanelActionButton {
-                  Layout.alignment: Qt.AlignVCenter
-                  iconText: "▶"
-                  tooltipText: strings.t("panel.recordings.play")
-                  foreground: panel.foreground
+              Repeater {
+                model: modelData.rows
+                delegate: RecordingCard {
+                  cardWidth: content.width
+                  host: panel
+                  row: modelData
+                  selected: panel.selectedId === modelData.id
+                  tr: strings
                   fontFamily: panel.fontFamily
-                  enabled: !!modelData.localPath
-                  onClicked: panel.playRecording(modelData)
-                }
-                PanelActionButton {
-                  Layout.alignment: Qt.AlignVCenter
-                  iconText: "⬇"
-                  tooltipText: strings.t("panel.recordings.copy")
                   foreground: panel.foreground
-                  fontFamily: panel.fontFamily
-                  onClicked: panel.copyRecording(modelData)
-                }
-                PanelActionButton {
-                  Layout.alignment: Qt.AlignVCenter
-                  iconText: "❐"
-                  tooltipText: strings.t("panel.recordings.reveal")
-                  foreground: panel.foreground
-                  fontFamily: panel.fontFamily
-                  enabled: !!modelData.localPath
-                  onClicked: panel.revealRecording(modelData)
+                  accent: panel.accent
+                  urgent: panel.urgent
                 }
               }
             }
           }
 
+          // -------------------------------------------------- empty state
+          Column {
+            width: parent.width
+            spacing: Style.space(6)
+            visible: panel.recordingsError === "" && panel.visibleRows.length === 0
+            Text {
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              textFormat: Text.PlainText
+              text: panel.iconGlyph
+              color: panel.foreground
+              opacity: 0.4
+              font.family: panel.fontFamily
+              font.pixelSize: Style.font.display
+            }
+            Text {
+              width: parent.width
+              horizontalAlignment: Text.AlignHCenter
+              textFormat: Text.PlainText
+              text: panel.query !== "" || panel.stateFilter !== "all"
+                ? strings.t("panel.recordings.emptyFiltered")
+                : strings.t("panel.recordings.empty")
+              color: panel.foreground
+              opacity: 0.7
+              font.family: panel.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+
           Button {
             width: parent.width
-            visible: panel.sortedRows.length > panel.visibleCount
+            visible: panel.filteredRows.length > panel.visibleCount
             text: strings.t("panel.recordings.showMore")
             foreground: panel.foreground
             fontFamily: panel.fontFamily
@@ -788,188 +732,397 @@ Panel {
             onClicked: panel.visibleCount = panel.visibleCount + 50
           }
 
-          PanelSeparator { width: parent.width; foreground: panel.foreground }
-
-          // ------------------------------------------------------ programs
-          PanelSectionHeader {
+          // ---------------------------------------------------- advanced
+          Item {
             width: parent.width
-            text: strings.t("panel.programs.title")
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
-          }
+            height: advancedHeader.implicitHeight + (panel.advancedOpen ? advancedContent.implicitHeight : 0)
+            clip: true
+            Behavior on height {
+              NumberAnimation {
+                duration: Style.duration(200)
+                easing.type: Easing.Bezier
+                easing.bezierCurve: Style.easeOut
+              }
+            }
 
-          Text {
-            width: parent.width
-            visible: panel.programsError !== ""
-            textFormat: Text.PlainText
-            text: panel.programsError
-            color: panel.urgent
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.WordWrap
-          }
+            Column {
+              width: parent.width
 
-          Text {
-            width: parent.width
-            visible: panel.programsError === "" && panel.programRows.length === 0
-            textFormat: Text.PlainText
-            text: strings.t("panel.programs.empty")
-            color: panel.foreground
-            opacity: 0.7
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-
-          Repeater {
-            model: panel.programRows
-            delegate: Column {
-              width: content.width
-              spacing: Style.space(4)
-
-              RowLayout {
+              Button {
+                id: advancedHeader
                 width: parent.width
+                iconText: panel.advancedOpen ? "▾" : "▸"
+                text: strings.t("panel.advanced.title") + " · " + strings.t("panel.advanced.summary")
+                foreground: panel.foreground
+                fontFamily: panel.fontFamily
+                onClicked: panel.toggleAdvanced()
+              }
+
+              Column {
+                id: advancedContent
+                width: parent.width
+                visible: panel.advancedOpen
                 spacing: Style.space(8)
+
+                // ---- sync
+                PanelSectionHeader {
+                  width: parent.width
+                  text: strings.t("panel.sync.title")
+                  foreground: panel.foreground
+                  fontFamily: panel.fontFamily
+                }
+
+                Button {
+                  width: parent.width
+                  text: strings.t("panel.sync.now")
+                  foreground: panel.foreground
+                  fontFamily: panel.fontFamily
+                  active: panel.progress !== null
+                  onClicked: panel.startSync()
+                }
+
+                Rectangle {
+                  width: parent.width
+                  height: Style.space(6)
+                  radius: height / 2
+                  color: Qt.rgba(panel.foreground.r, panel.foreground.g, panel.foreground.b, 0.15)
+                  visible: panel.progress !== null
+                  Rectangle {
+                    width: parent.width * (panel.progress && panel.progress.total > 0
+                      ? Math.min(1, panel.progress.done / panel.progress.total) : 0)
+                    height: parent.height
+                    radius: parent.radius
+                    color: panel.accent
+                  }
+                }
+
                 Text {
-                  Layout.fillWidth: true
-                  Layout.alignment: Qt.AlignVCenter
+                  width: parent.width
+                  visible: panel.progress !== null && panel.syncProgressText !== ""
                   textFormat: Text.PlainText
-                  text: modelData.label
+                  text: panel.syncProgressText
                   color: panel.foreground
                   font.family: panel.fontFamily
-                  font.pixelSize: Style.font.body
+                  font.pixelSize: Style.font.caption
                   elide: Text.ElideRight
                 }
-                Rectangle {
-                  Layout.alignment: Qt.AlignVCenter
-                  width: Style.space(8)
-                  height: Style.space(8)
-                  radius: width / 2
-                  color: modelData.running ? panel.accent : "transparent"
-                  visible: modelData.running
+
+                Toggle {
+                  width: parent.width
+                  label: strings.t("panel.sync.dryRun")
+                  checked: panel.dryRun
+                  foreground: panel.foreground
+                  accent: panel.accent
+                  fontFamily: panel.fontFamily
+                  onClicked: panel.dryRun = !panel.dryRun
                 }
+
+                RowLayout {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Text {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    textFormat: Text.PlainText
+                    text: strings.t("panel.sync.minDuration") + ": " + panel.minDuration + strings.t("panel.sync.seconds")
+                    color: panel.foreground
+                    font.family: panel.fontFamily
+                    font.pixelSize: Style.font.body
+                    elide: Text.ElideRight
+                  }
+                  PanelActionButton {
+                    Layout.alignment: Qt.AlignVCenter
+                    iconText: "−"
+                    tooltipText: "−"
+                    foreground: panel.foreground
+                    fontFamily: panel.fontFamily
+                    enabled: panel.minDuration >= 5
+                    onClicked: panel.stepMinDuration(-5)
+                  }
+                  PanelActionButton {
+                    Layout.alignment: Qt.AlignVCenter
+                    iconText: "+"
+                    tooltipText: "+"
+                    foreground: panel.foreground
+                    fontFamily: panel.fontFamily
+                    onClicked: panel.stepMinDuration(5)
+                  }
+                  PanelActionButton {
+                    Layout.alignment: Qt.AlignVCenter
+                    iconText: "✕"
+                    tooltipText: strings.t("panel.sync.cancelUnavailable")
+                    foreground: panel.foreground
+                    fontFamily: panel.fontFamily
+                    enabled: false
+                  }
+                }
+
                 Text {
-                  Layout.alignment: Qt.AlignVCenter
+                  width: parent.width
                   textFormat: Text.PlainText
-                  text: strings.t(Model.programLabel(modelData.state))
-                  color: panel.chipForeground(modelData.state === "current" ? "ok"
-                    : (modelData.state === "outdated" ? "warn" : "plain"))
+                  text: strings.t("panel.sync.lastResult") + ": " + panel.lastResultText
+                  color: panel.foreground
+                  opacity: 0.8
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                  model: Model.clipRows(panel.jobs, 5)
+                  RowLayout {
+                    width: advancedContent.width
+                    spacing: Style.space(8)
+                    Text {
+                      Layout.alignment: Qt.AlignVCenter
+                      textFormat: Text.PlainText
+                      text: strings.t(Model.jobLabel(modelData.State || modelData.state))
+                      color: (modelData.State || modelData.state) === "failed" ? panel.urgent : panel.accent
+                      font.family: panel.fontFamily
+                      font.pixelSize: Style.font.caption
+                    }
+                    Text {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignVCenter
+                      textFormat: Text.PlainText
+                      text: Model.relativeTime(modelData.Created || modelData.created)
+                      color: panel.foreground
+                      opacity: 0.7
+                      font.family: panel.fontFamily
+                      font.pixelSize: Style.font.caption
+                      elide: Text.ElideRight
+                    }
+                  }
+                }
+
+                PanelSeparator { width: parent.width; foreground: panel.foreground }
+
+                // ---- device
+                PanelSectionHeader {
+                  width: parent.width
+                  text: strings.t("panel.device.title")
+                  foreground: panel.foreground
+                  fontFamily: panel.fontFamily
+                }
+
+                Flow {
+                  width: parent.width
+                  spacing: Style.space(6)
+                  Repeater {
+                    model: panel.deviceChips
+                    delegate: Rectangle {
+                      width: chipText.implicitWidth + Style.space(10)
+                      height: chipText.implicitHeight + Style.space(6)
+                      radius: Style.cornerRadius
+                      color: panel.chipColor(modelData.tone)
+                      Text {
+                        id: chipText
+                        anchors.centerIn: parent
+                        textFormat: Text.PlainText
+                        text: modelData.text
+                        color: panel.chipForeground(modelData.tone)
+                        font.family: panel.fontFamily
+                        font.pixelSize: Style.font.caption
+                      }
+                    }
+                  }
+                }
+
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: strings.t("panel.hero.lastSync") + ": " + panel.lastSyncText
+                  color: panel.foreground
+                  opacity: 0.8
                   font.family: panel.fontFamily
                   font.pixelSize: Style.font.caption
                 }
+
+                PanelSeparator { width: parent.width; foreground: panel.foreground }
+
+                // ---- programs
+                PanelSectionHeader {
+                  width: parent.width
+                  text: strings.t("panel.programs.title")
+                  foreground: panel.foreground
+                  fontFamily: panel.fontFamily
+                }
+
                 Text {
-                  Layout.alignment: Qt.AlignVCenter
-                  visible: modelData.version !== ""
+                  width: parent.width
+                  visible: panel.programsError !== ""
                   textFormat: Text.PlainText
-                  text: strings.t("panel.programs.version") + " " + modelData.version
+                  text: panel.programsError
+                  color: panel.urgent
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                }
+
+                Text {
+                  width: parent.width
+                  visible: panel.programsError === "" && panel.programRows.length === 0
+                  textFormat: Text.PlainText
+                  text: strings.t("panel.programs.empty")
                   color: panel.foreground
                   opacity: 0.7
                   font.family: panel.fontFamily
                   font.pixelSize: Style.font.caption
                 }
-              }
 
-              RowLayout {
-                width: parent.width
-                spacing: Style.space(6)
-                Button {
-                  text: modelData.state === "missing" ? strings.t("panel.programs.install")
-                    : strings.t("panel.programs.update")
-                  foreground: panel.foreground
-                  fontFamily: panel.fontFamily
-                  fontSize: Style.font.caption
-                  enabled: !panel.actionBusy
-                  onClicked: panel.programAction(modelData.kind, "install")
-                }
-                Button {
-                  visible: modelData.canStart
-                  text: strings.t("panel.programs.start")
-                  foreground: panel.foreground
-                  fontFamily: panel.fontFamily
-                  fontSize: Style.font.caption
-                  enabled: !panel.actionBusy && !modelData.running
-                  onClicked: panel.programAction(modelData.kind, "start")
-                }
-                Button {
-                  text: strings.t("panel.programs.uninstall")
-                  foreground: panel.foreground
-                  fontFamily: panel.fontFamily
-                  fontSize: Style.font.caption
-                  enabled: !panel.actionBusy && modelData.state !== "missing"
-                  onClicked: panel.programAction(modelData.kind, "uninstall")
-                }
-              }
+                Repeater {
+                  model: panel.programRows
+                  delegate: Column {
+                    width: advancedContent.width
+                    spacing: Style.space(4)
 
-              Text {
-                width: parent.width
-                visible: modelData.kind === "uploader"
-                textFormat: Text.PlainText
-                text: strings.t("panel.programs.uploaderHint")
-                color: panel.foreground
-                opacity: 0.6
-                font.family: panel.fontFamily
-                font.pixelSize: Style.font.caption
-                wrapMode: Text.WordWrap
+                    RowLayout {
+                      width: parent.width
+                      spacing: Style.space(8)
+                      Text {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        textFormat: Text.PlainText
+                        text: modelData.label
+                        color: panel.foreground
+                        font.family: panel.fontFamily
+                        font.pixelSize: Style.font.body
+                        elide: Text.ElideRight
+                      }
+                      Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        width: Style.space(8)
+                        height: Style.space(8)
+                        radius: width / 2
+                        color: panel.accent
+                        visible: modelData.running
+                      }
+                      Text {
+                        Layout.alignment: Qt.AlignVCenter
+                        textFormat: Text.PlainText
+                        text: strings.t(Model.programLabel(modelData.state))
+                        color: panel.chipForeground(modelData.state === "current" ? "ok"
+                          : (modelData.state === "outdated" ? "warn" : "plain"))
+                        font.family: panel.fontFamily
+                        font.pixelSize: Style.font.caption
+                      }
+                      Text {
+                        Layout.alignment: Qt.AlignVCenter
+                        visible: modelData.version !== ""
+                        textFormat: Text.PlainText
+                        text: strings.t("panel.programs.version") + " " + modelData.version
+                        color: panel.foreground
+                        opacity: 0.7
+                        font.family: panel.fontFamily
+                        font.pixelSize: Style.font.caption
+                      }
+                    }
+
+                    RowLayout {
+                      width: parent.width
+                      spacing: Style.space(6)
+                      Button {
+                        text: modelData.state === "missing" ? strings.t("panel.programs.install")
+                          : strings.t("panel.programs.update")
+                        foreground: panel.foreground
+                        fontFamily: panel.fontFamily
+                        fontSize: Style.font.caption
+                        enabled: !panel.actionBusy
+                        onClicked: panel.programAction(modelData.kind, "install")
+                      }
+                      Button {
+                        visible: modelData.canStart
+                        text: strings.t("panel.programs.start")
+                        foreground: panel.foreground
+                        fontFamily: panel.fontFamily
+                        fontSize: Style.font.caption
+                        enabled: !panel.actionBusy && !modelData.running
+                        onClicked: panel.programAction(modelData.kind, "start")
+                      }
+                      Button {
+                        text: strings.t("panel.programs.uninstall")
+                        foreground: panel.foreground
+                        fontFamily: panel.fontFamily
+                        fontSize: Style.font.caption
+                        enabled: !panel.actionBusy && modelData.state !== "missing"
+                        onClicked: panel.programAction(modelData.kind, "uninstall")
+                      }
+                    }
+
+                    Text {
+                      width: parent.width
+                      visible: modelData.kind === "uploader"
+                      textFormat: Text.PlainText
+                      text: strings.t("panel.programs.uploaderHint")
+                      color: panel.foreground
+                      opacity: 0.6
+                      font.family: panel.fontFamily
+                      font.pixelSize: Style.font.caption
+                      wrapMode: Text.WordWrap
+                    }
+                  }
+                }
+
+                PanelSeparator { width: parent.width; foreground: panel.foreground }
+
+                // ---- service
+                PanelSectionHeader {
+                  width: parent.width
+                  text: strings.t("panel.service.title")
+                  foreground: panel.foreground
+                  fontFamily: panel.fontFamily
+                }
+
+                Text {
+                  width: parent.width
+                  visible: panel.transport === "offline"
+                  textFormat: Text.PlainText
+                  text: strings.t("panel.offline.body")
+                  color: panel.foreground
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.body
+                  wrapMode: Text.WordWrap
+                }
+
+                Text {
+                  width: parent.width
+                  visible: panel.transport === "no-device"
+                  textFormat: Text.PlainText
+                  text: panel.errorMessage !== "" ? Model.oneLine(panel.errorMessage, 500)
+                    : strings.t("panel.noDevice.advice")
+                  color: panel.foreground
+                  opacity: 0.8
+                  font.family: panel.fontFamily
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                }
+
+                RowLayout {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  visible: panel.transport === "offline"
+                  Button {
+                    Layout.fillWidth: true
+                    text: strings.t("panel.startService")
+                    foreground: panel.foreground
+                    fontFamily: panel.fontFamily
+                    onClicked: {
+                      if (panel.hostWidget && panel.hostWidget.startService) panel.hostWidget.startService()
+                    }
+                  }
+                  Button {
+                    Layout.fillWidth: true
+                    text: strings.t("panel.retry")
+                    foreground: panel.foreground
+                    fontFamily: panel.fontFamily
+                    onClicked: panel.refreshAll()
+                  }
+                }
               }
             }
           }
 
-          PanelSeparator { width: parent.width; foreground: panel.foreground }
-
-          // ------------------------------------------------------- service
-          PanelSectionHeader {
-            width: parent.width
-            text: strings.t("panel.service.title")
-            foreground: panel.foreground
-            fontFamily: panel.fontFamily
-          }
-
-          Text {
-            width: parent.width
-            visible: panel.transport === "offline"
-            textFormat: Text.PlainText
-            text: strings.t("panel.offline.body")
-            color: panel.foreground
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.body
-            wrapMode: Text.WordWrap
-          }
-
-          Text {
-            width: parent.width
-            visible: panel.transport === "no-device"
-            textFormat: Text.PlainText
-            text: panel.errorMessage !== "" ? Model.oneLine(panel.errorMessage, 500)
-              : strings.t("panel.noDevice.advice")
-            color: panel.foreground
-            opacity: 0.8
-            font.family: panel.fontFamily
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.WordWrap
-          }
-
-          RowLayout {
-            width: parent.width
-            spacing: Style.space(8)
-            visible: panel.transport === "offline"
-            Button {
-              Layout.fillWidth: true
-              text: strings.t("panel.startService")
-              foreground: panel.foreground
-              fontFamily: panel.fontFamily
-              onClicked: {
-                if (panel.hostWidget && panel.hostWidget.startService) panel.hostWidget.startService()
-              }
-            }
-            Button {
-              Layout.fillWidth: true
-              text: strings.t("panel.retry")
-              foreground: panel.foreground
-              fontFamily: panel.fontFamily
-              onClicked: panel.refreshAll()
-            }
-          }
-
-          // ------------------------------------------------------ feedback
+          // ---------------------------------------------------- feedback
           Text {
             width: parent.width
             visible: panel.noticeText !== ""

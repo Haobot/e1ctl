@@ -102,5 +102,19 @@
   "recording.state.on-pen": "on pen",
   "recording.state.recording": "recording",
   "recording.state.too-short": "too short",
-  "recording.state.failed": "failed"
+  "recording.state.failed": "failed",
+
+  "panel.advanced.title": "Advanced",
+  "panel.advanced.summary": "Sync · Programs · Device · Service",
+  "panel.device.title": "Device",
+  "panel.recordings.timeUncertain": "time uncertain",
+
+  "day.today": "Today",
+  "day.yesterday": "Yesterday",
+
+  "summary.recordings": "recordings",
+  "summary.totalDuration": "total duration",
+  "summary.freeSpace": "free space",
+  "summary.hours": "h",
+  "summary.minutes": "min"
 }

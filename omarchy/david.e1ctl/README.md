@@ -3,10 +3,13 @@
 A bar widget and panel for the Sogou E1 recorder, driven by `e1ctl` (USB/adb)
 and its loopback HTTP API. The design is in `notes/02-omarchy-plugin-design.md`.
 
-The bar answers “is the pen connected, charged and healthy, and are my
-recordings copied?”. The panel can sync, browse recordings and manage the
-pen-side programs. It never blocks the shell, never runs as root and never
-corrupts a copy.
+The bar answers “is the pen connected, charged and healthy?” with a single
+recorder glyph. The panel is a **recordings-first library**: a context strip
+(pen, battery ring, one-tap sync, Advanced), a summary, filter pills, and
+day-grouped cards with a generated cover, a mini waveform and a state dot.
+Sync, programs, device details and the service controls are folded into an
+**Advanced** section. The plugin never blocks the shell, never runs as root and
+never corrupts a copy.
 
 ## Requirements
 
@@ -46,8 +49,13 @@ and restart the shell.
 - **Middle click** — refresh now.
 - **Right click** — send the current summary as a desktop notification.
 - **Keyboard** (when the panel is open): `j`/`k` or arrows move the recording
-  cursor, `Enter` plays (or copies when it is not local yet), `/` focuses the
-  filter, `s` syncs, `r` refreshes, `d` toggles dry run, `Esc` closes.
+  cursor, `Enter` plays (or copies when it is not local yet), `/` or `f` focuses
+  the filter, `s` syncs, `r` refreshes, `d` toggles dry run, `a` toggles
+  **Advanced**, `Esc` closes.
+- **Recording cards**: click to play (or copy when it is not local yet); the
+  trailing buttons copy and reveal the file. The cover gradient is hashed from
+  the title and the mini waveform's bright spikes follow the recording's real
+  marks.
 
 Suggested keybind (install it yourself; the plugin does not write Hyprland
 config):
@@ -112,7 +120,11 @@ the plugin fine; `omarchy plugin validate` is the authoritative check.
 |---|---|
 | `manifest.json` | plugin identity, settings schema |
 | `BarWidget.qml` | bar icon, state machine, refresh timer, IPC |
-| `Panel.qml` | popup: hero, sync, recordings, programs, service |
+| `Panel.qml` | popup: context strip, summary, filters, library, folded Advanced |
+| `RecordingCard.qml` | one recording: cover, title, meta, waveform, state, actions |
+| `CoverArt.qml` | deterministic gradient cover tile |
+| `Waveform.qml` | mini bar waveform with mark spikes |
+| `BatteryRing.qml` | small battery ring |
 | `Api.js` | curl argv builders and tolerant HTTP/JSON parsing |
-| `Model.js` | state→colour/label, formatting, filters (pure, unit-tested) |
+| `Model.js` | state→colour/label, formatting, filters, day grouping, waveforms (pure, unit-tested) |
 | `i18n/en.json`, `i18n/zh-CN.json` | translations |

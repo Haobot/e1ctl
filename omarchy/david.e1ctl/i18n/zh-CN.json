@@ -102,5 +102,19 @@
   "recording.state.on-pen": "在笔上",
   "recording.state.recording": "录音中",
   "recording.state.too-short": "过短",
-  "recording.state.failed": "失败"
+  "recording.state.failed": "失败",
+
+  "panel.advanced.title": "高级",
+  "panel.advanced.summary": "同步 · 程序 · 设备 · 服务",
+  "panel.device.title": "设备",
+  "panel.recordings.timeUncertain": "时间不确定",
+
+  "day.today": "今天",
+  "day.yesterday": "昨天",
+
+  "summary.recordings": "录音",
+  "summary.totalDuration": "总时长",
+  "summary.freeSpace": "剩余空间",
+  "summary.hours": "小时",
+  "summary.minutes": "分钟"
 }

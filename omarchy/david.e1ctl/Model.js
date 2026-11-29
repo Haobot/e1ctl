@@ -272,6 +272,135 @@ function summaryParts(summary) {
   }
 }
 
+// ---------------------------------------------------- recordings library
+// Everything here is pure and deterministic so the QML layer can render a
+// graphical list without decoding audio: a hashed cover hue, a seeded
+// waveform whose spikes follow the recording's real marks, day grouping and
+// summary counts.
+
+function hashSeed(value) {
+  var h = 2166136261
+  var s = String(value === undefined || value === null ? "" : value)
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0
+    a = (a + 0x6D2B79F5) | 0
+    var t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// 0..359, stable for a given seed (the recording title).
+function coverHue(seed) {
+  return hashSeed(seed) % 360
+}
+
+// A bar heights array (0..1) plus the bar indices that are real marks.
+function waveform(seed, marks, durationSec, count) {
+  var n = Math.max(8, Math.min(64, Math.round(Number(count) || 28)))
+  var rng = mulberry32(hashSeed(seed))
+  var bars = []
+  for (var i = 0; i < n; i++) {
+    var shape = 0.42 + 0.28 * Math.sin(i * 0.62 + 1.1) + 0.22 * Math.sin(i * 0.21)
+    var v = shape * 0.7 + rng() * 0.45
+    bars.push(Math.max(0.1, Math.min(1, v)))
+  }
+  var spikes = []
+  var dur = Number(durationSec)
+  if (Array.isArray(marks) && isFinite(dur) && dur > 0) {
+    for (var j = 0; j < marks.length; j++) {
+      var m = Number(marks[j])
+      if (!isFinite(m) || m < 0 || m > dur) continue
+      var idx = Math.min(n - 1, Math.floor((m / dur) * n))
+      bars[idx] = 1
+      if (spikes.indexOf(idx) < 0) spikes.push(idx)
+    }
+  }
+  return { bars: bars, spikes: spikes }
+}
+
+function dayKey(value) {
+  var d = parseDate(value)
+  if (!d) return ""
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
+}
+
+function calendarKey(date) {
+  return date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate()
+}
+
+// Newest first, grouped into local days. Each group carries the labels the
+// QML layer needs (today/yesterday flags plus a formatted date).
+function groupByDay(rows, locale) {
+  var list = sortRecordings(rows)
+  var today = calendarKey(new Date())
+  var yesterday = calendarKey(new Date(Date.now() - 86400000))
+  var groups = []
+  var index = {}
+  for (var i = 0; i < list.length; i++) {
+    var row = list[i]
+    var key = dayKey(row && row.created) || "unknown"
+    var group = index[key]
+    if (!group) {
+      var d = parseDate(row && row.created)
+      group = {
+        key: key,
+        isToday: key === today,
+        isYesterday: key === yesterday,
+        dateText: d ? d.toLocaleDateString(locale || undefined,
+          { year: "numeric", month: "short", day: "numeric" }) : "--",
+        rows: []
+      }
+      index[key] = group
+      groups.push(group)
+    }
+    group.rows.push(row)
+  }
+  return groups
+}
+
+function countByState(rows) {
+  var counts = { all: 0, copied: 0, "on-pen": 0, recording: 0, "too-short": 0, failed: 0 }
+  var list = Array.isArray(rows) ? rows : []
+  for (var i = 0; i < list.length; i++) {
+    counts.all += 1
+    var state = String((list[i] && list[i].state) || "")
+    if (counts[state] !== undefined) counts[state] += 1
+  }
+  return counts
+}
+
+function totalDuration(rows) {
+  var list = Array.isArray(rows) ? rows : []
+  var sum = 0
+  for (var i = 0; i < list.length; i++)
+    sum += Math.max(0, Math.floor(Number((list[i] && list[i].durationSec)) || 0))
+  return sum
+}
+
+function durationParts(sec) {
+  var n = Math.max(0, Math.floor(Number(sec) || 0))
+  return { hours: Math.floor(n / 3600), minutes: Math.floor((n % 3600) / 60), seconds: n % 60, total: n }
+}
+
+// Tone for a recording state: ok | live | warn | bad | muted.
+function stateDot(state) {
+  var s = String(state || "")
+  if (s === "copied") return "ok"
+  if (s === "recording") return "live"
+  if (s === "failed") return "bad"
+  if (s === "too-short") return "warn"
+  return "muted"
+}
+
 function summaryText(summary) {
   var p = summaryParts(summary)
   var parts = []
@@ -320,6 +449,15 @@ if (typeof module !== "undefined") {
     oneLine: oneLine,
     clipString: clipString,
     clipRows: clipRows,
+    hashSeed: hashSeed,
+    coverHue: coverHue,
+    waveform: waveform,
+    dayKey: dayKey,
+    groupByDay: groupByDay,
+    countByState: countByState,
+    totalDuration: totalDuration,
+    durationParts: durationParts,
+    stateDot: stateDot,
     summaryParts: summaryParts,
     summaryText: summaryText
   }

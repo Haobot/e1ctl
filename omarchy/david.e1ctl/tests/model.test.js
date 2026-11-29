@@ -148,3 +148,56 @@ test("batteryText and relativeTime", () => {
   assert.equal(Model.relativeTime("not a date"), "--")
   assert.equal(Model.relativeTime(new Date().toISOString()), "just now")
 })
+
+test("coverHue is deterministic and in range", () => {
+  var a = Model.coverHue("周会")
+  var b = Model.coverHue("周会")
+  assert.equal(a, b)
+  assert.ok(a >= 0 && a < 360)
+  assert.notEqual(Model.coverHue("周会"), Model.coverHue("备忘"))
+})
+
+test("waveform returns bars and maps marks to spikes", () => {
+  var w = Model.waveform("周会", [10, 50], 100, 20)
+  assert.equal(w.bars.length, 20)
+  for (const v of w.bars) assert.ok(v >= 0 && v <= 1)
+  // 10 s and 50 s into a 100 s recording land on bars 2 and 10.
+  assert.ok(w.spikes.indexOf(2) >= 0)
+  assert.ok(w.spikes.indexOf(10) >= 0)
+  assert.equal(Model.waveform("x", [], 0, 20).spikes.length, 0)
+})
+
+test("groupByDay sorts newest first and flags today/yesterday", () => {
+  const now = new Date()
+  const today = new Date(now.getTime() - 3600 * 1000).toISOString()
+  const yesterday = new Date(now.getTime() - 90000 * 1000).toISOString()
+  const rows = [
+    { title: "old", created: "2026-11-01T10:00:00Z", durationSec: 1 },
+    { title: "y", created: yesterday, durationSec: 2 },
+    { title: "t", created: today, durationSec: 3 },
+  ]
+  const groups = Model.groupByDay(rows)
+  assert.equal(groups[0].isToday, true)
+  assert.equal(groups[0].rows[0].title, "t")
+  assert.equal(groups[1].isYesterday, true)
+  assert.equal(groups[2].rows[0].title, "old")
+})
+
+test("countByState, totalDuration, durationParts and stateDot", () => {
+  const rows = [
+    { state: "copied", durationSec: 60 },
+    { state: "copied", durationSec: 30 },
+    { state: "recording", durationSec: 0 },
+    { state: "failed", durationSec: 5 },
+  ]
+  assert.deepEqual(Model.countByState(rows), {
+    all: 4, copied: 2, "on-pen": 0, recording: 1, "too-short": 0, failed: 1,
+  })
+  assert.equal(Model.totalDuration(rows), 95)
+  assert.deepEqual(Model.durationParts(3723), { hours: 1, minutes: 2, seconds: 3, total: 3723 })
+  assert.equal(Model.stateDot("copied"), "ok")
+  assert.equal(Model.stateDot("recording"), "live")
+  assert.equal(Model.stateDot("failed"), "bad")
+  assert.equal(Model.stateDot("too-short"), "warn")
+  assert.equal(Model.stateDot("on-pen"), "muted")
+})
