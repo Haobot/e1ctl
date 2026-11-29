@@ -2,7 +2,7 @@
 
 `e1ctl` is licensed under **GPL-3.0-or-later** (see `LICENSE`). Some files and
 embedded assets come from the companion **yinloo** project
-(<https://github.com/taweili/yinloo>), which is licensed under the **MIT
+(<https://github.com/seabird000/yinloo>), which is licensed under the **MIT
 License**. MIT is compatible with GPL-3.0, so those parts are distributed under
 MIT terms while the work as a whole is GPL-3.0-or-later.
 
@@ -10,12 +10,12 @@ MIT terms while the work as a whole is GPL-3.0-or-later.
 
 Copyright (C) 2026 seabird000
 
-| File in e1ctl | Origin |
+| File in e1ctl | Origin in yinloo |
 |---|---|
-| `internal/assets/e1sync.sh` | `yinloo/pen/e1sync.sh` |
-| `internal/assets/auto_reboot.sh` | `yinloo/pen/auto_reboot.sh` |
-| `internal/assets/e1wifi-arm64` | built from `yinloo/pen/e1wifi/main.go` |
-| detection/probe strings, recording query and sync rules in `internal/e1`, `internal/adb`, `internal/sync` | behaviour copied from `yinloo/app/Sources/E1Recorder/{Pen.swift,Pipeline+USB.swift,Pipeline+WiFi.swift}` |
+| `internal/assets/e1sync.sh` | `pen/e1sync.sh` |
+| `internal/assets/auto_reboot.sh` | `pen/auto_reboot.sh` |
+| `internal/assets/e1wifi-arm64` | built from `pen/e1wifi/main.go` |
+| detection/probe strings, recording query and sync rules in `internal/e1`, `internal/adb`, `internal/sync` | behaviour copied from `app/Sources/E1Recorder/{Pen.swift,Pipeline+USB.swift,Pipeline+WiFi.swift}` |
 
 The two shell scripts carry their own `SPDX-License-Identifier: MIT` header and
 keep that identifier in the copies installed on the pen.

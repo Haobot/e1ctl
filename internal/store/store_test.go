@@ -28,7 +28,7 @@ func TestRecordingAndHasJob(t *testing.T) {
 	rec := Recording{
 		ID: "e1:SG1234567890:" + wav, Serial: serial, WavPath: wav,
 		Title: "会议", Type: "会议", Created: time.Date(2026, 11, 10, 17, 4, 5, 0, time.FixedZone("CST", 8*3600)),
-		DurationSec: 612, LocalPath: "/home/david/Music/E1录音/搜狗E1/2026-11/170405.wav",
+		DurationSec: 612, LocalPath: "/tmp/e1/Music/E1录音/搜狗E1/2026-11/170405.wav",
 		Status: StatusCopied,
 	}
 	if err := st.UpsertRecording(ctx, rec); err != nil {

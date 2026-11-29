@@ -381,8 +381,9 @@ duplicate files or re-copy.
 ## 12. Build and test
 
 ```sh
-./build.sh              # also rebuilds the pen uploader when ../yinloo exists
-go build ./cmd/e1ctl    # or just the binary, using the embedded uploader
+./build.sh              # plain build, using the embedded uploader
+PEN_DIR=/path/to/yinloo/pen ./build.sh   # rebuild the uploader from a yinloo checkout
+go build ./cmd/e1ctl    # same as ./build.sh
 make install            # binary, systemd unit, udev rule, example config
 ```
 
@@ -405,7 +406,7 @@ the probe and component commands from fixtures, plus a synthetic
 `SPDX-License-Identifier: GPL-3.0-or-later` line.
 
 Some embedded assets and behaviour come from the companion
-[yinloo](https://github.com/taweili/yinloo) project, which is MIT-licensed;
+[yinloo](https://github.com/seabird000/yinloo) project, which is MIT-licensed;
 those files keep their MIT terms (`internal/assets/*.sh`, the `e1wifi-arm64`
 binary built from `yinloo/pen/e1wifi`). See `THIRD_PARTY_LICENSES.md` for the
 full notices.

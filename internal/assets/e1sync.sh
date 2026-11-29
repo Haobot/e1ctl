@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Copyright (C) 2026 seabird000 — from github.com/taweili/yinloo (MIT).
+# Copyright (C) 2026 seabird000 — from github.com/seabird000/yinloo (MIT).
 # e1ctl as a whole is GPL-3.0-or-later; this file keeps its MIT terms.
 
 # e1sync — runs on the Sogou E1 pen (Buildroot / busybox ash).

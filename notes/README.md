@@ -1,0 +1,31 @@
+# e1ctl — Research & Design Notes
+
+Notes from reading this repository (branch `main`, version `0.1.0`). The working
+tree is dirty: `README.md` and five test files under `internal/` are modified but
+uncommitted.
+
+`e1ctl` is a single static Go program that controls a **Sogou E1** recorder over
+**USB (adb)** on Linux. It runs as a CLI and as a loopback HTTP server, and it
+embeds the pen-side helper programs. Scope is USB/adb only; the WiFi mailbox is
+deliberately out of scope.
+
+| Note | What it covers |
+|---|---|
+| [01-e1ctl-surface.md](01-e1ctl-surface.md) | The program's surface: device model, CLI, HTTP API, JSON shapes, sync semantics, state, config, packaging, and the gaps a UI client hits |
+| [02-omarchy-plugin-design.md](02-omarchy-plugin-design.md) | Design for an Omarchy shell plugin (bar widget + panel) that drives `e1ctl` |
+
+Reading order: 01, then 02. Note 02 depends on the API facts in 01.
+
+## Conventions
+
+- Paths are relative to the repository root unless absolute.
+- `file:line` references are to the current working tree.
+- “Pen” means the Sogou E1 recorder.
+- “API” means `e1ctl serve`’s HTTP interface on `127.0.0.1:8787`.
+- Chinese UI strings are quoted as they appear, because they are user-visible.
+
+## Repository note
+
+`.gitignore` ignores `/e1ctl`, `/build/`, `*.db`, `*.db-wal`, `*.db-shm`. It does
+**not** ignore `notes/`, so these files are untracked-but-visible rather than
+ignored. Add `!/notes/` or commit them explicitly if they should be versioned.
