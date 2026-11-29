@@ -31,9 +31,9 @@ make install-plugin
 
 # or by hand
 mkdir -p ~/.config/omarchy/plugins
-cp -a omarchy/david.e1ctl ~/.config/omarchy/plugins/
-omarchy bar put david.e1ctl --section right   # or add {"id": "david.e1ctl"} to bar.layout.right
-omarchy plugin validate ~/.config/omarchy/plugins/david.e1ctl
+cp -a omarchy/taweili.e1ctl ~/.config/omarchy/plugins/
+omarchy bar put taweili.e1ctl --section right   # or add {"id": "taweili.e1ctl"} to bar.layout.right
+omarchy plugin validate ~/.config/omarchy/plugins/taweili.e1ctl
 ```
 
 Saving a file under `~/.config/omarchy/plugins/` asks the shell to reload the
@@ -62,12 +62,12 @@ config):
 
 ```lua
 -- ~/.config/hypr/bindings.lua
-{ "SUPER CTRL", "E", function() omarchy_shell_summon("david.e1ctl") end }
+{ "SUPER CTRL", "E", function() omarchy_shell_summon("taweili.e1ctl") end }
 ```
 
 ## Settings
 
-Read from the widget’s `shell.json` entry, or `omarchy bar set david.e1ctl <key>
+Read from the widget’s `shell.json` entry, or `omarchy bar set taweili.e1ctl <key>
 <value>`:
 
 | Key | Default | Meaning |
@@ -101,7 +101,7 @@ Read from the widget’s `shell.json` entry, or `omarchy bar set david.e1ctl <ke
 ## Tests
 
 ```bash
-node --test omarchy/david.e1ctl/tests/
+node --test omarchy/taweili.e1ctl/tests/
 ```
 
 `tests/fixture-server.py` serves canned `/healthz`, `/v1/status`,

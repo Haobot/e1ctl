@@ -1,4 +1,4 @@
-// Unit tests for Api.js — run with `node --test omarchy/david.e1ctl/tests/`.
+// Unit tests for Api.js — run with `node --test omarchy/taweili.e1ctl/tests/`.
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const Api = require("../Api.js")

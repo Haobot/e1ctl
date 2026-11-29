@@ -25,13 +25,13 @@ never corrupt a copy.
 
 | | |
 |---|---|
-| id | `david.e1ctl` |
+| id | `taweili.e1ctl` |
 | name | E1 Recorder |
 | kinds | `bar-widget` |
 | entry point | `BarWidget.qml` |
 | category | Hardware |
 | default section | `right` |
-| install | `~/.config/omarchy/plugins/david.e1ctl/` (hot-reloads on save) |
+| install | `~/.config/omarchy/plugins/taweili.e1ctl/` (hot-reloads on save) |
 
 The id follows the `<author>.<name>` convention of the installed third-party
 plugins (`sunny0826.quick-fcitx`, `karen.show`), matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`,
@@ -73,7 +73,7 @@ is deliberately not the default because of the concurrency rule above.
 ## 4. Files
 
 ```
-~/.config/omarchy/plugins/david.e1ctl/
+~/.config/omarchy/plugins/taweili.e1ctl/
   manifest.json
   BarWidget.qml          # bar icon, state machine, refresh timer, IPC
   Panel.qml              # the popup: status, sync, recordings, programs
@@ -99,10 +99,10 @@ No symlinks anywhere in the folder (the validator rejects them).
 ```json
 {
   "schemaVersion": 1,
-  "id": "david.e1ctl",
+  "id": "taweili.e1ctl",
   "name": "E1 Recorder",
   "version": "0.1.0",
-  "author": "david",
+  "author": "taweili",
   "license": "GPL-3.0-or-later",
   "description": "Sogou E1 recorder status and sync: battery, clock, programs and recordings, driven by e1ctl.",
   "kinds": ["bar-widget"],
@@ -140,7 +140,7 @@ No symlinks anywhere in the folder (the validator rejects them).
 
 Per-widget overrides are read from the widget’s `shell.json` entry through
 `BarWidget.setting(name, fallback)` (`qs.Ui/BarWidget.qml`), which is what
-`omarchy bar set david.e1ctl <key> <value>` writes.
+`omarchy bar set taweili.e1ctl <key> <value>` writes.
 
 ## 6. Components
 
@@ -172,7 +172,7 @@ starting → offline → no-device → ready → syncing
   multi-line plain-text summary.
 - Left click toggles the panel; middle click refreshes; right click sends a
   notification with the same summary (the weather widget’s pattern).
-- `IpcHandler { target: "david.e1ctl" }` exposes `refresh`, `open`, `close`,
+- `IpcHandler { target: "taweili.e1ctl" }` exposes `refresh`, `open`, `close`,
   `toggle`, `sync`, `status` so a keybind or `omarchy-shell shell summon` can
   drive it.
 
@@ -303,7 +303,7 @@ completion (title “E1 sync”, body `copied 3, skipped 2`), and on failure.
 
 Read from the widget’s `shell.json` entry via `setting()`; the manifest
 `schema` (§5) lets the Omarchy settings panel render them and
-`omarchy bar set david.e1ctl <key> <value>` write them. Defaults are safe for a
+`omarchy bar set taweili.e1ctl <key> <value>` write them. Defaults are safe for a
 first run: loopback API, 60 s refresh, 10 s minimum, notifications on.
 
 `device` is the adb serial; empty means the first E1 found, matching e1ctl.
@@ -311,7 +311,7 @@ first run: loopback API, 60 s refresh, 10 s minimum, notifications on.
 
 ## 10. IPC and keybinds
 
-`IpcHandler` on target `david.e1ctl`:
+`IpcHandler` on target `taweili.e1ctl`:
 
 ```qml
 function refresh() {}
@@ -323,7 +323,7 @@ function status() { return JSON.stringify(root.state) }
 ```
 
 A keybind can summon the panel with
-`omarchy-shell shell summon david.e1ctl` (the shell routes `open`/`close`/
+`omarchy-shell shell summon taweili.e1ctl` (the shell routes `open`/`close`/
 `toggle` through the panel controller; see `omarchy.weather/BarWidget.qml`’s
 `openFromHotkey` shape). Suggested bind: `SUPER + CTRL + E` → toggle, plus
 `SUPER + CTRL + SHIFT + E` → sync now. The bind is installed with
@@ -361,12 +361,12 @@ plugin itself.
    `ReadWritePaths=%h/.local/share/e1ctl`, or `e1ctl serve` will fail to open
    its store under `ProtectHome=read-only`.
 4. Enable adb on the pen and unlock it once to accept the host key.
-5. Install the plugin: copy the folder to `~/.config/omarchy/plugins/david.e1ctl/`
+5. Install the plugin: copy the folder to `~/.config/omarchy/plugins/taweili.e1ctl/`
    (or `omarchy plugin add <git-url>`), then
-   `omarchy bar put david.e1ctl --section right` (or add
-   `{"id": "david.e1ctl"}` to `bar.layout.right` in `~/.config/omarchy/shell.json`).
+   `omarchy bar put taweili.e1ctl --section right` (or add
+   `{"id": "taweili.e1ctl"}` to `bar.layout.right` in `~/.config/omarchy/shell.json`).
    Saving a file under `~/.config/omarchy/plugins/` hot-reloads the plugin.
-6. `omarchy plugin validate ~/.config/omarchy/plugins/david.e1ctl`.
+6. `omarchy plugin validate ~/.config/omarchy/plugins/taweili.e1ctl`.
 
 ## 13. Testing
 

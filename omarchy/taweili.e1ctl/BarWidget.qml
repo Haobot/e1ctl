@@ -15,7 +15,7 @@ import "Model.js" as Model
 
 BarWidget {
   id: root
-  moduleName: "david.e1ctl"
+  moduleName: "taweili.e1ctl"
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
@@ -424,7 +424,7 @@ BarWidget {
   }
 
   IpcHandler {
-    target: "david.e1ctl"
+    target: "taweili.e1ctl"
 
     function refresh(): void { root.refresh() }
     function open(): void { root.open() }

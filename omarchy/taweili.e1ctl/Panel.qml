@@ -18,8 +18,8 @@ import "Model.js" as Model
 
 Panel {
   id: panel
-  moduleName: "david.e1ctl"
-  ipcTarget: "david.e1ctl"
+  moduleName: "taweili.e1ctl"
+  ipcTarget: "taweili.e1ctl"
   // The bar widget owns the single IpcHandler for this target.
   manageIpc: false
 

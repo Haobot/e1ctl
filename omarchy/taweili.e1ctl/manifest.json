@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "david.e1ctl",
+  "id": "taweili.e1ctl",
   "name": "E1 Recorder",
   "version": "0.1.0",
-  "author": "david",
+  "author": "taweili",
   "license": "GPL-3.0-or-later",
   "description": "Sogou E1 recorder status and sync: battery, clock, programs and recordings, driven by e1ctl.",
   "kinds": ["bar-widget"],

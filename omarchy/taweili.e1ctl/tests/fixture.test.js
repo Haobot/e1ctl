@@ -1,5 +1,5 @@
 // Smoke test: run Api.js's real curl commands against the fixture server.
-// Run with `node --test omarchy/david.e1ctl/tests/`.
+// Run with `node --test omarchy/taweili.e1ctl/tests/`.
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const { spawn } = require("node:child_process")
