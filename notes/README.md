@@ -14,10 +14,13 @@ deliberately out of scope.
 | [01-e1ctl-surface.md](01-e1ctl-surface.md) | The program's surface: device model, CLI, HTTP API, JSON shapes, sync semantics, state, config, packaging, and the gaps a UI client hits |
 | [02-omarchy-plugin-design.md](02-omarchy-plugin-design.md) | Design for an Omarchy shell plugin (bar widget + panel) that drives `e1ctl` |
 | [03-wifi-capabilities.md](03-wifi-capabilities.md) | What the pen can do over Wi-Fi: stock cloud status, the bundled OSS uploader and mailbox protocol, adb-over-Wi-Fi, and options for a Linux client |
+| [04-qianwen-speech-long-audio.md](04-qianwen-speech-long-audio.md) | 千问AI平台 TTS/STT APIs and a brainstorm for transcribing/synthesising hour-long E1 recordings |
 
 Reading order: 01, then 02. Note 02 depends on the API facts in 01. Note 03
 is standalone research toward a possible Wi-Fi path; it uses external upstream
-and news sources, not just this repository.
+and news sources, not just this repository. Note 04 is standalone research
+toward possible cloud speech features; it uses the platform’s documentation,
+not live API calls.
 
 ## Conventions
 
