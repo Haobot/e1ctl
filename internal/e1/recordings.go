@@ -22,10 +22,15 @@ import (
 // CreateTimeFormat is the pen's own timestamp format.
 const CreateTimeFormat = "2006:01:02 15:04:05"
 
-// RecordingQuery is the exact query the Mac app runs (Pen.swift:225-226).
+// RecordingQuery lists the pen's user recordings. It is the Mac app's query
+// (Pen.swift:225-226) plus 备忘 (recordType 7): a memo keeps only its denoised
+// mp3 in playbackPath and has an empty waveFormPath, so it needs the second
+// branch to be listed at all.
 const RecordingQuery = "SELECT id, recordTypeName, titleName, createTime, aiTagData, " +
 	"waveFormDuration, waveFormPath, playbackPath, ifnull(locationWifiList,'') " +
-	"FROM record_table WHERE recordType != 8 AND waveFormPath LIKE '%.wav' ORDER BY id"
+	"FROM record_table WHERE recordType != 8 AND " +
+	"(waveFormPath LIKE '%.wav' OR (ifnull(waveFormPath,'') = '' AND playbackPath LIKE '%.mp3')) " +
+	"ORDER BY id"
 
 // ListReadings returns every user recording on the pen. mode is "pull" (copy
 // the database and read the copy, matching the Mac app) or "live" (query the
@@ -121,7 +126,9 @@ func liveQuery() string {
 	return "SELECT id, recordTypeName, titleName, createTime, aiTagData, " +
 		"waveFormDuration, waveFormPath, ifnull(playbackPath,''), " +
 		"ifnull(locationWifiList,'') AS locationWifiList " +
-		"FROM record_table WHERE recordType != 8 AND waveFormPath LIKE '%.wav' ORDER BY id"
+		"FROM record_table WHERE recordType != 8 AND " +
+		"(waveFormPath LIKE '%.wav' OR (ifnull(waveFormPath,'') = '' AND playbackPath LIKE '%.mp3')) " +
+		"ORDER BY id"
 }
 
 // LoadLocation resolves the timezone used to parse createTime, defaulting to
@@ -170,6 +177,7 @@ func readDatabase(ctx context.Context, path, sn, timezone string) ([]Recording, 
 			&wavPath, &playback, &wifi); err != nil {
 			return nil, fmt.Errorf("reading a recording row: %w", err)
 		}
+		wav, mp3 := primaryAudio(OnPen(wavPath), OnPen(playback))
 		rec := Recording{
 			RecordID: int(id),
 			Type:     typeName,
@@ -177,8 +185,8 @@ func readDatabase(ctx context.Context, path, sn, timezone string) ([]Recording, 
 			Created:  parseCreateTime(createTime, loc),
 			Duration: int(duration),
 			Marks:    ParseMarks(aiTag),
-			WavPath:  OnPen(wavPath),
-			Mp3Path:  OnPen(playback),
+			WavPath:  wav,
+			Mp3Path:  mp3,
 			BSSIDs:   ParseWifiList(wifi),
 		}
 		rec.ID = RecordingID(sn, rec.WavPath)
@@ -191,9 +199,10 @@ func readDatabase(ctx context.Context, path, sn, timezone string) ([]Recording, 
 }
 
 func parseLiveRow(r liveRow, sn string, loc *time.Location) (Recording, bool) {
-	if r.WaveFormPath == "" {
+	if r.WaveFormPath == "" && r.PlaybackPath == "" {
 		return Recording{}, false
 	}
+	wav, mp3 := primaryAudio(OnPen(r.WaveFormPath), OnPen(r.PlaybackPath))
 	rec := Recording{
 		RecordID: int(r.ID),
 		Type:     r.RecordTypeName,
@@ -201,8 +210,8 @@ func parseLiveRow(r liveRow, sn string, loc *time.Location) (Recording, bool) {
 		Created:  parseCreateTime(r.CreateTime, loc),
 		Duration: int(r.WaveFormDuration),
 		Marks:    ParseMarks(r.AiTagData),
-		WavPath:  OnPen(r.WaveFormPath),
-		Mp3Path:  OnPen(r.PlaybackPath),
+		WavPath:  wav,
+		Mp3Path:  mp3,
 		BSSIDs:   ParseWifiList(r.LocationWifiList),
 	}
 	rec.ID = RecordingID(sn, rec.WavPath)
@@ -218,9 +227,21 @@ func parseCreateTime(s string, loc *time.Location) time.Time {
 }
 
 // RecordingID is the stable identity of a recording, whichever channel found
-// it first: e1:<sn>:<wavPath>.
+// it first: e1:<sn>:<primaryPath>.
 func RecordingID(sn, wavPath string) string {
 	return "e1:" + sn + ":" + wavPath
+}
+
+// primaryAudio returns the file e1ctl treats as the recording itself, and the
+// optional denoised copy beside it. Meetings and interviews keep a wav in
+// waveFormPath and a denoised mp3 in playbackPath; a 备忘 (recordType 7) keeps
+// only the denoised mp3, so that becomes the primary file and there is no
+// second copy to fetch.
+func primaryAudio(wav, playback string) (primary, mp3 string) {
+	if wav == "" {
+		return playback, ""
+	}
+	return wav, playback
 }
 
 // OnPen rewrites the pen's /sdcard/... paths to the mounted /mnt/sdcard/... so

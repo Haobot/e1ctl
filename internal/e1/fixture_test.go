@@ -119,6 +119,10 @@ CREATE TABLE record_table(
 			"/sdcard/Recorder/20230501/080000.wav", "", "[]"},
 		{6, 1, "会议", "新出现的录音", "2026:11:13 11:00:00", "[]", 120,
 			"/sdcard/Recorder/20261113/110000.wav", "", "[]"},
+		{7, 7, "备忘", "10月1日4点的备忘", "2026:10:01 04:21:11", "[]", 12,
+			"", "/sdcard/Recorder/20261001/042111_memo_denoise.mp3", "[]"},
+		{8, 7, "备忘", "10月1日6点的备忘", "2026:10:01 06:45:22", "[]", 4,
+			"", "/sdcard/Recorder/20261001/064522_memo_denoise.mp3", "[]"},
 	}
 	for _, r := range rows {
 		if _, err := db.Exec(`INSERT INTO record_table(id, recordType, recordTypeName, titleName, createTime, aiTagData, waveFormDuration, waveFormPath, playbackPath, locationWifiList)
@@ -131,7 +135,8 @@ CREATE TABLE record_table(
 }
 
 // goldenJSON is the recording list the golden database must produce. The
-// welcome audio (recordType 8) is excluded; /sdcard/ is rewritten to
+// welcome audio (recordType 8) is excluded; a 备忘 (recordType 7) keeps only
+// its mp3, which becomes the primary path; /sdcard/ is rewritten to
 // /mnt/sdcard/; createTime is parsed in Asia/Shanghai.
 const goldenJSON = `[
   {
@@ -195,6 +200,32 @@ const goldenJSON = `[
     "durationSec": 120,
     "marks": null,
     "wavPath": "/mnt/sdcard/Recorder/20261113/110000.wav",
+    "mp3Path": "",
+    "bssids": null,
+    "timeUncertain": false
+  },
+  {
+    "recordId": 7,
+    "id": "e1:SG1234567890:/mnt/sdcard/Recorder/20261001/042111_memo_denoise.mp3",
+    "type": "备忘",
+    "title": "10月1日4点的备忘",
+    "created": "2026-10-01T04:21:11+08:00",
+    "durationSec": 12,
+    "marks": null,
+    "wavPath": "/mnt/sdcard/Recorder/20261001/042111_memo_denoise.mp3",
+    "mp3Path": "",
+    "bssids": null,
+    "timeUncertain": false
+  },
+  {
+    "recordId": 8,
+    "id": "e1:SG1234567890:/mnt/sdcard/Recorder/20261001/064522_memo_denoise.mp3",
+    "type": "备忘",
+    "title": "10月1日6点的备忘",
+    "created": "2026-10-01T06:45:22+08:00",
+    "durationSec": 4,
+    "marks": null,
+    "wavPath": "/mnt/sdcard/Recorder/20261001/064522_memo_denoise.mp3",
     "mp3Path": "",
     "bssids": null,
     "timeUncertain": false

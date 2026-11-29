@@ -34,6 +34,7 @@ func testServer(t *testing.T, cfg config.Config) (*Server, *store.Store) {
 	for _, p := range []string{
 		"/mnt/sdcard/Recorder/20261110/170405.wav",
 		"/mnt/sdcard/Recorder/20261113/110000.wav",
+		"/mnt/sdcard/Recorder/20261001/042111_memo_denoise.mp3",
 	} {
 		full := filepath.Join(dev, p)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -158,8 +159,8 @@ func TestStatusAndRecordings(t *testing.T) {
 	if err := json.Unmarshal(rr.Body.Bytes(), &recs); err != nil {
 		t.Fatal(err)
 	}
-	if len(recs) != 5 {
-		t.Errorf("recordings = %d, want 5", len(recs))
+	if len(recs) != 7 {
+		t.Errorf("recordings = %d, want 7", len(recs))
 	}
 	if recs[0]["state"] != "on-pen" {
 		t.Errorf("state = %v", recs[0]["state"])

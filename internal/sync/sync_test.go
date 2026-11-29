@@ -107,7 +107,7 @@ func (h *harness) writeDB(t *testing.T, rows []recRow) {
 	for _, r := range rows {
 		if _, err := db.Exec(`INSERT INTO record_table(id, recordType, recordTypeName, titleName, createTime, aiTagData, waveFormDuration, waveFormPath, playbackPath, locationWifiList)
 			VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			r.id, r.recordType, r.typeName, r.title, r.created, "[]", r.duration, r.wav, "", "[]"); err != nil {
+			r.id, r.recordType, r.typeName, r.title, r.created, "[]", r.duration, r.wav, r.playback, "[]"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,6 +121,7 @@ type recRow struct {
 	created    string
 	duration   int
 	wav        string
+	playback   string
 }
 
 func (h *harness) markListed(t *testing.T) {
@@ -134,8 +135,8 @@ func TestSyncCopiesOnceAndSkipsBefore(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.writeDB(t, []recRow{
-		{2, 1, "会议", "旧录音", "2026:11:09 09:00:00", 300, "/sdcard/Recorder/20261109/090000.wav"},
-		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav"},
+		{2, 1, "会议", "旧录音", "2026:11:09 09:00:00", 300, "/sdcard/Recorder/20261109/090000.wav", ""},
+		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav", ""},
 	})
 	h.markListed(t)
 	// The older recording is already known (handled); the newer one is fresh.
@@ -176,11 +177,49 @@ func TestSyncCopiesOnceAndSkipsBefore(t *testing.T) {
 	}
 }
 
+func TestSyncCopiesMemo(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	// A 备忘 (recordType 7) keeps only its denoised mp3; the pen stores no wav.
+	remote := "/sdcard/Recorder/20261001/042111_memo_denoise.mp3"
+	full := filepath.Join(h.root, "device", "mnt", "sdcard", "Recorder", "20261001", "042111_memo_denoise.mp3")
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte("ID3 fake mp3"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-10 * time.Minute)
+	if err := os.Chtimes(full, old, old); err != nil {
+		t.Fatal(err)
+	}
+	h.writeDB(t, []recRow{
+		{7, 7, "备忘", "10月1日4点的备忘", "2026:10:01 04:21:11", 12, "", remote},
+	})
+	h.markListed(t)
+	opts := Options{
+		Serial: h.device.Serial, MinDuration: 10, DeviceName: "搜狗E1",
+		Timezone: "Asia/Shanghai", DBMode: "pull", AudioDir: h.audioDir,
+		PullTimeout: 30 * time.Second,
+	}
+	sum, err := h.worker.Run(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Added != 1 || sum.Failed != nil {
+		t.Fatalf("added = %d failed = %v, want 1 and none", sum.Added, sum.Failed)
+	}
+	local := filepath.Join(h.audioDir, "搜狗E1", "2026-10", "042111_memo_denoise.mp3")
+	if _, err := os.Stat(local); err != nil {
+		t.Errorf("memo file missing: %v", err)
+	}
+}
+
 func TestSyncDryRun(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.writeDB(t, []recRow{
-		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav"},
+		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav", ""},
 	})
 	h.markListed(t)
 	opts := Options{
@@ -204,7 +243,7 @@ func TestSyncFirstSightMarksBefore(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.writeDB(t, []recRow{
-		{3, 1, "会议", "第一条", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav"},
+		{3, 1, "会议", "第一条", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav", ""},
 	})
 	opts := Options{
 		Serial: h.device.Serial, MinDuration: 10, DeviceName: "搜狗E1",
@@ -231,8 +270,8 @@ func TestSyncSkipsStillRecordingAndTooShort(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
 	h.writeDB(t, []recRow{
-		{3, 1, "会议", "正在录", "2026:11:10 17:04:05", 0, "/sdcard/Recorder/20261110/170405.wav"},
-		{4, 1, "访谈", "太短", "2026:11:10 17:10:00", 4, "/sdcard/Recorder/20261110/171000.wav"},
+		{3, 1, "会议", "正在录", "2026:11:10 17:04:05", 0, "/sdcard/Recorder/20261110/170405.wav", ""},
+		{4, 1, "访谈", "太短", "2026:11:10 17:10:00", 4, "/sdcard/Recorder/20261110/171000.wav", ""},
 	})
 	h.markListed(t)
 	opts := Options{
@@ -252,7 +291,7 @@ func TestSyncSkipsStillRecordingAndTooShort(t *testing.T) {
 func TestSyncEmitsEvents(t *testing.T) {
 	h := newHarness(t)
 	h.writeDB(t, []recRow{
-		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav"},
+		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav", ""},
 	})
 	h.markListed(t)
 	opts := Options{

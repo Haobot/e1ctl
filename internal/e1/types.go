@@ -40,13 +40,13 @@ type Device struct {
 // Recording is one row of the pen's record_table.
 type Recording struct {
 	RecordID      int       `json:"recordId"`
-	ID            string    `json:"id"` // e1:<sn>:<wavPath>
+	ID            string    `json:"id"` // e1:<sn>:<primaryPath>
 	Type          string    `json:"type"`
 	Title         string    `json:"title"`
 	Created       time.Time `json:"created"`
 	Duration      int       `json:"durationSec"`
 	Marks         []int     `json:"marks"`
-	WavPath       string    `json:"wavPath"`
+	WavPath       string    `json:"wavPath"` // primary audio on the pen; the mp3 for 备忘
 	Mp3Path       string    `json:"mp3Path"`
 	BSSIDs        []string  `json:"bssids"`
 	TimeUncertain bool      `json:"timeUncertain"`

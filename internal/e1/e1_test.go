@@ -171,3 +171,25 @@ func TestOnPen(t *testing.T) {
 		t.Errorf("OnPen = %q", got)
 	}
 }
+
+func TestParseLiveRowMemo(t *testing.T) {
+	loc, err := LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := liveRow{
+		ID: 7, RecordTypeName: "备忘", TitleName: "10月1日4点的备忘",
+		CreateTime: "2026:10:01 04:21:11", WaveFormDuration: 12,
+		PlaybackPath: "/sdcard/Recorder/20261001/042111_memo_denoise.mp3",
+	}
+	rec, ok := parseLiveRow(row, "SG1234567890", loc)
+	if !ok {
+		t.Fatal("memo row was dropped")
+	}
+	if want := "/mnt/sdcard/Recorder/20261001/042111_memo_denoise.mp3"; rec.WavPath != want {
+		t.Errorf("wavPath = %q, want %q", rec.WavPath, want)
+	}
+	if rec.Mp3Path != "" {
+		t.Errorf("mp3Path = %q, want empty", rec.Mp3Path)
+	}
+}

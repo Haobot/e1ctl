@@ -260,7 +260,9 @@ backlog. Take one deliberately with `e1ctl pull <id>`; from then on every
 `e1ctl sync` copies only what is new.
 
 Files land in `<audio_dir>/<device_name>/yyyy-MM/<basename>.wav`, with the
-denoised copy beside it as `<stem>.mp3` when the pen made one. Every copy is
+denoised copy beside it as `<stem>.mp3` when the pen made one. A 备忘
+(`recordType 7`) keeps only its denoised mp3 on the pen — there is no wav — so
+e1ctl copies that mp3 as the recording itself. Every copy is
 written to `.part` and renamed only when complete, so an unplugged cable never
 leaves a truncated file under its real name. A file already present with the
 same size is left alone, which makes re-runs idempotent.
@@ -321,9 +323,9 @@ curl -sN http://127.0.0.1:8787/v1/events
 | Behaviour | Detail |
 |---|---|
 | Detection | `adb devices`, then one probe per serial; accept only `RK3308` + a database |
-| Recording list | pull `E1-DATA.db`, query `record_table` with `recordType != 8 AND waveFormPath LIKE '%.wav'` |
+| Recording list | pull `E1-DATA.db`, query `record_table` with `recordType != 8` and a wav path, plus 备忘 (recordType 7), whose only file is the denoised mp3 |
 | Freshness | `durationSec > 0`, `>= min_duration_sec`, not already copied, last written ≥ 60 s ago |
-| Idempotency | one job per `e1:<sn>:<wavPath>`; the handled set is keyed by file name; `.part` + size check |
+| Idempotency | one job per `e1:<sn>:<primaryPath>`; the handled set is keyed by file name; `.part` + size check |
 | First sight | recordings present on first connection are marked `before` |
 | Time uncertainty | year < 2024 or `clock_status == estimated` |
 | Destination | `<audio_dir>/<device>/yyyy-MM/<basename>`, oldest first |
