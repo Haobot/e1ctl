@@ -46,8 +46,8 @@ and restart the shell.
 ## Usage
 
 - **Left click** the bar icon — open/close the panel.
+- **Right click** — same as left click (open/close the panel).
 - **Middle click** — refresh now.
-- **Right click** — send the current summary as a desktop notification.
 - **Keyboard** (when the panel is open): `j`/`k` or arrows move the recording
   cursor, `Enter` plays (or copies when it is not local yet), `/` or `f` focuses
   the filter, `s` syncs, `r` refreshes, `d` toggles dry run, `a` toggles

@@ -161,6 +161,51 @@ To sync once at boot instead of serving, replace `ExecStart` with
 - No ports need to be opened for USB syncing; the pen's WiFi features are
   optional and only touch Aliyun OSS from the pen itself.
 
+### 2.6 Omarchy shell plugin
+
+`omarchy/taweili.e1ctl` is an [Omarchy](https://github.com/basecamp/omarchy)
+shell plugin: a bar widget plus a recordings-first panel for the pen. It talks
+only to e1ctl's **loopback** HTTP API, so it needs no extra exposure and never
+runs as root.
+
+Requirements: e1ctl 0.1.0 or newer at `/usr/bin/e1ctl` (`make install`), the
+user service from 2.4 running (`systemctl --user enable --now e1ctl`), and
+`curl`. If the shipped unit is used, fix its sandbox first so it can write
+`~/.local/share/e1ctl` — see 2.4.
+
+```sh
+omarchy/install-plugin.sh              # copy to ~/.config/omarchy/plugins + add to the right bar section
+omarchy/install-plugin.sh --no-layout  # install only
+make install-plugin                    # same as the first form
+omarchy restart shell                   # Quickshell caches QML; reload so the new code is compiled
+omarchy plugin validate ~/.config/omarchy/plugins/taweili.e1ctl
+```
+
+The bar shows a single cassette glyph (`󰧔`) that dims when the service is
+down and spins with `i/N` during a sync; battery, clock and WiFi live in the
+tooltip. The panel carries a battery ring, one-tap **Sync**, filter pills and
+day-grouped recording cards with generated covers and mini waveforms, plus a
+folded **Advanced** section (programs, device details, service controls).
+Left click and right click toggle the panel, middle click refreshes; full
+keyboard shortcuts are in the plugin's own README.
+
+Plugin settings, read from its `shell.json` entry or
+`omarchy bar set taweili.e1ctl <key> <value>`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `server` | `http://127.0.0.1:8787` | e1ctl API base URL |
+| `device` | `""` | adb serial; empty = the first E1 found |
+| `refreshIntervalSec` | `60` | bar refresh, minimum 15 |
+| `minDurationSec` | `10` | sync minimum recording length |
+| `notifyOnSync` | `true` | notification when a sync finishes |
+| `icon` | `󰧔` | bar glyph |
+| `audioDir` | `~/Music/E1录音` | shown for **Reveal**; never written to |
+
+Design notes are in `notes/02-omarchy-plugin-design.md`; run the plugin tests
+with `node --test omarchy/taweili.e1ctl/tests/` (a fixture server stands in for
+e1ctl, so no pen is needed).
+
 ---
 
 ## 3. e1ctl configuration
@@ -423,4 +468,5 @@ internal/server/      HTTP API, auth, SSE
 internal/cli/         cobra command tree
 internal/assets/      embedded e1sync.sh, auto_reboot.sh, e1wifi-arm64
 testdata/             fake adb, synthetic database, golden JSON
+omarchy/              Omarchy shell plugin (bar widget + recordings panel)
 ```

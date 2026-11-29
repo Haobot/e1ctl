@@ -456,7 +456,6 @@ BarWidget {
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.MiddleButton) root.refresh()
-      else if (buttonCode === Qt.RightButton) root.notifySummary()
       else root.togglePanel()
     }
   }
