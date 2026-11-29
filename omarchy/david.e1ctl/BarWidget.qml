@@ -358,10 +358,6 @@ BarWidget {
     return "…"
   }
 
-  readonly property bool barActive: root.state === Model.STATE_ATTENTION || root.state === Model.STATE_SYNCING
-  readonly property color barActiveColor: root.state === Model.STATE_ATTENTION
-    ? (root.bar ? root.bar.urgent : Commons.Color.urgent)
-    : Commons.Color.accent
   readonly property bool barDimmed: root.state === Model.STATE_STARTING
     || root.state === Model.STATE_OFFLINE || root.state === Model.STATE_NO_DEVICE
 
@@ -374,7 +370,8 @@ BarWidget {
     var lines = []
     var dev = Model.deviceOf(root.status)
     if (dev) {
-      lines.push(Model.oneLine(dev.model || dev.sn || root.iconGlyph, 120))
+      lines.push(strings.t("panel.deviceName"))
+      if (dev.sn) lines.push(strings.t("tooltip.sn") + ": " + Model.oneLine(dev.sn, 120))
       lines.push(strings.t("tooltip.battery") + ": " + Model.batteryText(dev)
         + (dev.charging ? " (" + strings.t("panel.hero.charging") + ")" : ""))
       lines.push(strings.t("tooltip.clock") + ": " + strings.t(Model.clockLabel(dev.clock)))
@@ -454,9 +451,6 @@ BarWidget {
     fontSize: Style.font.caption
     horizontalMargin: 6
     dimmed: root.barDimmed
-    active: root.barActive
-    activeColor: root.barActiveColor
-    useActiveColor: true
     keepSpace: true
     tooltipText: root.tooltip
 

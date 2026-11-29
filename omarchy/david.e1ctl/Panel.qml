@@ -68,7 +68,7 @@ Panel {
   // ------------------------------------------------------------ derived data
   readonly property string deviceTitle: {
     var dev = Model.deviceOf(panel.status)
-    if (dev) return Model.oneLine(dev.model || dev.sn || "E1", 120)
+    if (dev) return strings.t("panel.deviceName")
     if (panel.transport === "offline") return strings.t("panel.offline.title")
     if (panel.transport === "no-device") return strings.t("panel.noDevice.title")
     return strings.t("panel.title")

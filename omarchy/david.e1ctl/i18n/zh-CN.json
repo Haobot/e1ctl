@@ -1,5 +1,6 @@
 {
   "tooltip.starting": "正在检查 E1…",
+  "tooltip.sn": "序列号",
   "tooltip.offline": "e1ctl 服务未运行 — 点击启动",
   "tooltip.noDevice": "未连接录音笔 — 请插入 USB 线",
   "tooltip.battery": "电量",
@@ -16,6 +17,7 @@
   "reason.lastJobFailed": "上次同步失败",
 
   "panel.title": "E1 录音笔",
+  "panel.deviceName": "搜狗 E1 录音笔",
   "panel.offline.title": "e1ctl 服务未运行",
   "panel.offline.body": "启动用户服务后即可连接录音笔。",
   "panel.noDevice.title": "未连接录音笔",

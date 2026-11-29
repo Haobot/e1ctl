@@ -1,5 +1,6 @@
 {
   "tooltip.starting": "Checking the E1…",
+  "tooltip.sn": "Serial",
   "tooltip.offline": "e1ctl service is off — click to start it",
   "tooltip.noDevice": "No pen connected — plug in the USB cable",
   "tooltip.battery": "Battery",
@@ -16,6 +17,7 @@
   "reason.lastJobFailed": "The last sync failed",
 
   "panel.title": "E1 Recorder",
+  "panel.deviceName": "Sogou E1 Recorder",
   "panel.offline.title": "e1ctl service is off",
   "panel.offline.body": "Start the user service to talk to the pen.",
   "panel.noDevice.title": "No pen connected",
