@@ -248,9 +248,17 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, devices)
 }
 
+// pick resolves the device a request operates on, bringing its clock in line
+// with this host first when config.sync_clock allows it.
+func (s *Server) pick(r *http.Request) (e1.Device, error) {
+	return e1.PickWith(r.Context(), s.adb, r.URL.Query().Get("device"), e1.ClockPolicy{
+		Enabled:  s.cfg.SyncClock,
+		MaxDrift: s.cfg.ClockMaxDrift.Duration(),
+	})
+}
+
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	serial := r.URL.Query().Get("device")
-	d, err := e1.Pick(r.Context(), s.adb, serial)
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -259,8 +267,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
-	serial := r.URL.Query().Get("device")
-	d, err := e1.Pick(r.Context(), s.adb, serial)
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -310,8 +317,7 @@ func (s *Server) handleRecording(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, rec)
 		return
 	}
-	serial := r.URL.Query().Get("device")
-	d, err := e1.Pick(r.Context(), s.adb, serial)
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -357,14 +363,16 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
 	opts := e1sync.Options{
-		Serial:      body.Device,
-		MinDuration: body.MinDurationSec,
-		DryRun:      body.DryRun,
-		DeviceName:  s.cfg.DeviceName,
-		Timezone:    s.cfg.Timezone,
-		DBMode:      s.cfg.DBMode,
-		AudioDir:    s.cfg.AudioDir,
-		PullTimeout: s.cfg.PullTimeout.Duration(),
+		Serial:        body.Device,
+		MinDuration:   body.MinDurationSec,
+		DryRun:        body.DryRun,
+		DeviceName:    s.cfg.DeviceName,
+		Timezone:      s.cfg.Timezone,
+		DBMode:        s.cfg.DBMode,
+		AudioDir:      s.cfg.AudioDir,
+		PullTimeout:   s.cfg.PullTimeout.Duration(),
+		SyncClock:     s.cfg.SyncClock,
+		ClockMaxDrift: s.cfg.ClockMaxDrift.Duration(),
 	}
 	jobID := fmt.Sprintf("sync-%d", time.Now().UnixNano())
 	if err := s.store.CreateJob(r.Context(), jobID); err != nil {
@@ -410,7 +418,7 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrograms(w http.ResponseWriter, r *http.Request) {
-	d, err := e1.Pick(r.Context(), s.adb, r.URL.Query().Get("device"))
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -429,7 +437,7 @@ func (s *Server) handleProgramInstall(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "unknown program "+kind)
 		return
 	}
-	d, err := e1.Pick(r.Context(), s.adb, r.URL.Query().Get("device"))
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -453,7 +461,7 @@ func (s *Server) handleProgramStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "cannot start "+kind)
 		return
 	}
-	d, err := e1.Pick(r.Context(), s.adb, r.URL.Query().Get("device"))
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
@@ -472,7 +480,7 @@ func (s *Server) handleProgramUninstall(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "unknown program "+kind)
 		return
 	}
-	d, err := e1.Pick(r.Context(), s.adb, r.URL.Query().Get("device"))
+	d, err := s.pick(r)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

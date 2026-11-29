@@ -52,6 +52,28 @@ func List(ctx context.Context, c *adb.Client) ([]Device, error) {
 // Pick returns the device to operate on: the configured serial if set, else the
 // first E1 found. It returns an actionable error when nothing matches.
 func Pick(ctx context.Context, c *adb.Client, serial string) (Device, error) {
+	return pick(ctx, c, serial)
+}
+
+// PickWith is Pick with a clock policy. When the policy is enabled, a pen whose
+// clock is clearly wrong is brought in line with this host before it is
+// returned, so every command that operates on a device starts from a correct
+// clock. A clock that cannot be corrected does not fail the pick; the pen is
+// still usable for everything else.
+func PickWith(ctx context.Context, c *adb.Client, serial string, p ClockPolicy) (Device, error) {
+	d, err := pick(ctx, c, serial)
+	if err != nil || !p.Enabled {
+		return d, err
+	}
+	res, cerr := SyncClock(ctx, c, d, time.Now(), p.MaxDrift)
+	if cerr != nil {
+		return d, nil
+	}
+	d.Clock = res.Now
+	return d, nil
+}
+
+func pick(ctx context.Context, c *adb.Client, serial string) (Device, error) {
 	devices, err := List(ctx, c)
 	if err != nil {
 		return Device{}, err

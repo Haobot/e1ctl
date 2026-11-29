@@ -17,6 +17,12 @@ min_duration_sec: 10
 # Copy new recordings when `e1ctl serve` starts.
 sync_on_start: true
 
+# Set the pen's clock from this machine when it is clearly wrong: a drained
+# RTC (status "estimated") or a clock off by more than clock_max_drift. This
+# needs no WiFi on the pen; a network-synced pen is left untouched.
+sync_clock: true
+clock_max_drift: 1m
+
 # Timezone used to parse the pen's createTime (default Asia/Shanghai, which is
 # what the macOS app uses).
 timezone: Asia/Shanghai

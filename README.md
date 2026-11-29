@@ -182,6 +182,8 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `device_name` | `搜狗E1` | folder name under `audio_dir` |
 | `min_duration_sec` | `10` | shorter recordings are recorded as handled |
 | `sync_on_start` | `true` | sync when `e1ctl serve` starts |
+| `sync_clock` | `true` | set the pen's clock from this machine when it is clearly wrong |
+| `clock_max_drift` | `1m` | how far off the pen's clock may be before it is corrected |
 | `timezone` | `Asia/Shanghai` | zone used to parse the pen's `createTime` |
 | `db_mode` | `pull` | `pull` the database, or `live` query the pen's sqlite3 (falls back to pull) |
 | `server.addr` | `127.0.0.1:8787` | HTTP bind |
@@ -206,6 +208,8 @@ Every key has an `E1CTL_*` equivalent; the environment wins:
 | `E1CTL_DEVICE_NAME` | `device_name` |
 | `E1CTL_MIN_DURATION_SEC` | `min_duration_sec` |
 | `E1CTL_SYNC_ON_START` | `sync_on_start` (`true`/`false`) |
+| `E1CTL_SYNC_CLOCK` | `sync_clock` (`true`/`false`) |
+| `E1CTL_CLOCK_MAX_DRIFT` | `clock_max_drift` (duration) |
 | `E1CTL_TIMEZONE` | `timezone` |
 | `E1CTL_DB_MODE` | `db_mode` |
 | `E1CTL_STORE_PATH` | `store_path` |
@@ -240,6 +244,14 @@ e1ctl programs uninstall clock
 - **clock** keeps the pen's clock right after a battery drain, and writes the
   `clock_status` that `e1ctl status` and the `timeUncertain` flag read. It runs
   `ntpd` when the pen is on WiFi and syncs at most every 6 h.
+
+The pen's WiFi is configured on the pen itself, not by e1ctl. When it has no
+network, e1ctl still keeps the clock right: on every connection it compares the
+pen's clock with this host's and, if the pen is off by more than
+`clock_max_drift` (or reports `estimated`, i.e. a drained RTC), it sets the pen
+from the host and writes the RTC back in UTC. A pen already within tolerance is
+left untouched, so a network-synced pen is never disturbed. Set `sync_clock:
+false` to turn this off.
 - **hook** makes the clock script (and the uploader, if installed) start on
   every boot.
 - **uploader** is optional. Without credentials `e1ctl` refuses to write a
@@ -328,6 +340,7 @@ curl -sN http://127.0.0.1:8787/v1/events
 | Idempotency | one job per `e1:<sn>:<primaryPath>`; the handled set is keyed by file name; `.part` + size check |
 | First sight | recordings present on first connection are marked `before` |
 | Time uncertainty | year < 2024 or `clock_status == estimated` |
+| Pen clock | compared with this host on every connection; set from the host when off by more than `clock_max_drift` or `estimated` |
 | Destination | `<audio_dir>/<device>/yyyy-MM/<basename>`, oldest first |
 | Pen programs | clock script and hook by MD5; uploader by version from its log |
 | Uploader notice | copied paths are appended to `/userdata/e1wifi/state/uploaded` |
@@ -361,7 +374,7 @@ duplicate files or re-copy.
 | `unauthorized` | unlock the pen and accept the host key |
 | `none is an RK3308 with E1-DATA.db` | the serial is not an E1, or the pen's database is missing |
 | `clock: unknown` | `/userdata/e1sync` not installed — run `e1ctl programs install clock` |
-| `clock: estimated` | the pen's hardware clock was reset; the helper will correct it after the pen joins WiFi |
+| `clock: estimated` | the pen's hardware clock was reset; e1ctl sets it from this host on the next connection, or the helper corrects it once the pen joins WiFi |
 | a recording is skipped | still recording (`duration 0`), too short, modified < 60 s ago, or marked `before` at first sight |
 | a copy stops halfway | the `.part` file is removed; re-run `e1ctl sync` |
 

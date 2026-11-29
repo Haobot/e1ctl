@@ -46,6 +46,8 @@ type Config struct {
 	DeviceName     string   `yaml:"device_name"`
 	MinDurationSec int      `yaml:"min_duration_sec"`
 	SyncOnStart    bool     `yaml:"sync_on_start"`
+	SyncClock      bool     `yaml:"sync_clock"`
+	ClockMaxDrift  Duration `yaml:"clock_max_drift"`
 	Timezone       string   `yaml:"timezone"`
 	DBMode         string   `yaml:"db_mode"` // pull | live
 	Server         Server   `yaml:"server"`
@@ -69,6 +71,8 @@ func Default() Config {
 		DeviceName:     "搜狗E1",
 		MinDurationSec: 10,
 		SyncOnStart:    true,
+		SyncClock:      true,
+		ClockMaxDrift:  Duration(time.Minute),
 		Timezone:       "Asia/Shanghai",
 		DBMode:         "pull",
 		Server: Server{
@@ -161,6 +165,16 @@ func applyEnv(cfg *Config) {
 			cfg.SyncOnStart = b
 		}
 	}
+	if v, ok := os.LookupEnv("E1CTL_SYNC_CLOCK"); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.SyncClock = b
+		}
+	}
+	if v, ok := os.LookupEnv("E1CTL_CLOCK_MAX_DRIFT"); ok {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.ClockMaxDrift = Duration(d)
+		}
+	}
 	if v, ok := os.LookupEnv("E1CTL_PULL_TIMEOUT"); ok {
 		if d, err := time.ParseDuration(v); err == nil {
 			cfg.PullTimeout = Duration(d)
@@ -180,6 +194,9 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Timezone == "" {
 		cfg.Timezone = "Asia/Shanghai"
+	}
+	if cfg.ClockMaxDrift <= 0 {
+		cfg.ClockMaxDrift = Duration(time.Minute)
 	}
 	if cfg.DBMode == "" {
 		cfg.DBMode = "pull"

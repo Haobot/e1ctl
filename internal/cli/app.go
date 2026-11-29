@@ -51,9 +51,6 @@ type App struct {
 	ADB    *adb.Client
 	Store  *store.Store
 	Worker *sync.Worker
-	// Sink receives sync progress. The sync command replaces it with a
-	// printing one; other commands leave the no-op default.
-	Sink sync.Sink
 	// SyncOnStart mirrors config.sync_on_start.
 	SyncOnStart bool
 }
@@ -68,9 +65,8 @@ func NewApp(cfg config.Config) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the store at %s: %w", cfg.StorePath, err)
 	}
-	sink := sync.Func(func(sync.Event) {})
-	w := sync.NewWorker(c, st, sink)
-	return &App{Config: cfg, ADB: c, Store: st, Worker: w, Sink: sink, SyncOnStart: cfg.SyncOnStart}, nil
+	w := sync.NewWorker(c, st, nil)
+	return &App{Config: cfg, ADB: c, Store: st, Worker: w, SyncOnStart: cfg.SyncOnStart}, nil
 }
 
 // Close releases the store.

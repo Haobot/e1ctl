@@ -26,6 +26,7 @@ const (
 	EventDone      = "done"
 	EventFailed    = "failed"
 	EventSkipped   = "skipped"
+	EventClock     = "clock"
 )
 
 // Event is one progress line. Fields carries kind-specific values.
@@ -56,6 +57,9 @@ type Options struct {
 	DBMode      string
 	AudioDir    string
 	PullTimeout time.Duration
+	// SyncClock brings the pen's clock in line with this host before listing.
+	SyncClock     bool
+	ClockMaxDrift time.Duration
 	// UploaderNotice appends copied paths to the pen's uploaded list.
 	UploaderNotice func(ctx context.Context, d e1.Device, paths []string)
 }
@@ -153,6 +157,21 @@ func (w *Worker) Run(ctx context.Context, o Options) (Summary, error) {
 		return sum, err
 	}
 	w.emit(EventListing, device.Serial, map[string]any{"sn": device.SN})
+	if o.SyncClock {
+		res, cerr := e1.SyncClock(ctx, w.client, device, time.Now(), o.ClockMaxDrift)
+		switch {
+		case cerr != nil:
+			w.emit(EventClock, device.Serial, map[string]any{"error": cerr.Error()})
+		case res.Changed:
+			w.emit(EventClock, device.Serial, map[string]any{
+				"changed": true, "was": res.Was, "now": res.Now,
+				"drift": res.Drift.Round(time.Second).String(),
+			})
+		}
+		if cerr == nil {
+			device.Clock = res.Now
+		}
+	}
 	if err := w.store.UpsertDevice(ctx, store.Device{
 		Serial: device.Serial, SN: device.SN, Name: o.DeviceName,
 	}); err != nil {
@@ -315,13 +334,15 @@ func (w *Worker) Run(ctx context.Context, o Options) (Summary, error) {
 // ConfigOptions builds sync options from configuration.
 func ConfigOptions(cfg config.Config) Options {
 	return Options{
-		Serial:      cfg.Device,
-		MinDuration: cfg.MinDurationSec,
-		DeviceName:  cfg.DeviceName,
-		Timezone:    cfg.Timezone,
-		DBMode:      cfg.DBMode,
-		AudioDir:    cfg.AudioDir,
-		PullTimeout: cfg.PullTimeout.Duration(),
+		Serial:        cfg.Device,
+		MinDuration:   cfg.MinDurationSec,
+		DeviceName:    cfg.DeviceName,
+		Timezone:      cfg.Timezone,
+		DBMode:        cfg.DBMode,
+		AudioDir:      cfg.AudioDir,
+		PullTimeout:   cfg.PullTimeout.Duration(),
+		SyncClock:     cfg.SyncClock,
+		ClockMaxDrift: cfg.ClockMaxDrift.Duration(),
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -313,4 +315,44 @@ func TestSyncEmitsEvents(t *testing.T) {
 	}
 	b, _ := json.Marshal(h.events)
 	t.Logf("events: %s", b)
+}
+
+func TestSyncCorrectsPenClock(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	t.Setenv("FAKEADB_PEN_EPOCH", "1569881402")
+	h.writeDB(t, []recRow{
+		{3, 1, "会议", "新录音", "2026:11:10 17:04:05", 612, "/sdcard/Recorder/20261110/170405.wav", ""},
+	})
+	h.markListed(t)
+	opts := Options{
+		Serial: h.device.Serial, MinDuration: 10, DeviceName: "搜狗E1",
+		Timezone: "Asia/Shanghai", DBMode: "pull", AudioDir: h.audioDir,
+		PullTimeout: 30 * time.Second, SyncClock: true,
+	}
+	if _, err := h.worker.Run(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+	changed := false
+	for _, e := range h.events {
+		if e.Kind != EventClock {
+			continue
+		}
+		if c, _ := e.Fields["changed"].(bool); c {
+			changed = true
+		}
+		if msg, bad := e.Fields["error"]; bad {
+			t.Errorf("clock event reported an error: %v", msg)
+		}
+	}
+	if !changed {
+		t.Error("no clock event with changed=true")
+	}
+	data, err := os.ReadFile(filepath.Join(h.root, "device", "userdata", "e1sync", "state", "clock_epoch"))
+	if err != nil {
+		t.Fatalf("pen clock not written: %v", err)
+	}
+	if n, _ := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64); n == 1569881402 {
+		t.Error("pen clock is still at the reset value")
+	}
 }

@@ -31,19 +31,21 @@ func newSyncCmd() *cobra.Command {
 			}
 			defer a.Close()
 			opts := sync.Options{
-				Serial:      serial,
-				MinDuration: minDuration,
-				DryRun:      dryRun,
-				DeviceName:  a.Config.DeviceName,
-				Timezone:    a.Config.Timezone,
-				DBMode:      a.Config.DBMode,
-				AudioDir:    a.Config.AudioDir,
-				PullTimeout: a.Config.PullTimeout.Duration(),
+				Serial:        serial,
+				MinDuration:   minDuration,
+				DryRun:        dryRun,
+				DeviceName:    a.Config.DeviceName,
+				Timezone:      a.Config.Timezone,
+				DBMode:        a.Config.DBMode,
+				AudioDir:      a.Config.AudioDir,
+				PullTimeout:   a.Config.PullTimeout.Duration(),
+				SyncClock:     a.Config.SyncClock,
+				ClockMaxDrift: a.Config.ClockMaxDrift.Duration(),
 			}
 			var out interface{ Write([]byte) (int, error) }
 			out = cmd.OutOrStdout()
 			if !quiet && !jsonOutput {
-				a.Sink = sync.Func(func(e sync.Event) { printEvent(out, e) })
+				a.Worker.SetSink(sync.Func(func(e sync.Event) { printEvent(out, e) }))
 			}
 			if a.SyncOnStart {
 				go func() {
@@ -89,6 +91,12 @@ func printEvent(w interface{ Write([]byte) (int, error) }, e sync.Event) {
 			msg = "failed"
 		}
 		fmt.Fprintf(w, "failed: %s\n", msg)
+	case sync.EventClock:
+		if msg, _ := e.Fields["error"].(string); msg != "" {
+			fmt.Fprintf(w, "clock: %s\n", msg)
+		} else if changed, _ := e.Fields["changed"].(bool); changed {
+			fmt.Fprintf(w, "clock: set from this machine (was off by %s)\n", e.Fields["drift"])
+		}
 	}
 }
 

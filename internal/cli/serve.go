@@ -25,7 +25,6 @@ func newServeCmd() *cobra.Command {
 			sink := sync.Func(func(e sync.Event) {
 				cmd.Printf("sync: %s\n", e.Kind)
 			})
-			a.Sink = sink
 			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, NewLogger(a.Config.LogLevel))
 			srv.AttachSink(sink)
 			if a.Config.SyncOnStart {

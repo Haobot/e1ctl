@@ -24,7 +24,10 @@ func listDevices(ctx context.Context, a *App) ([]e1.Device, error) {
 }
 
 func pickDevice(ctx context.Context, a *App, serial string) (e1.Device, error) {
-	return e1.Pick(ctx, a.ADB, serial)
+	return e1.PickWith(ctx, a.ADB, serial, e1.ClockPolicy{
+		Enabled:  a.Config.SyncClock,
+		MaxDrift: a.Config.ClockMaxDrift.Duration(),
+	})
 }
 
 func deviceStatus(ctx context.Context, a *App, d e1.Device) e1.Status {
