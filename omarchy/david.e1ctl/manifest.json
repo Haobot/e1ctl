@@ -21,7 +21,7 @@
       "refreshIntervalSec": 60,
       "minDurationSec": 10,
       "notifyOnSync": true,
-      "icon": "󰍉",
+      "icon": "󰧔",
       "showBattery": true,
       "audioDir": "~/Music/E1录音"
     },
@@ -31,7 +31,7 @@
       { "key": "refreshIntervalSec", "type": "integer", "label": "Refresh interval (seconds)", "min": 15, "max": 3600, "step": 15, "defaultValue": 60 },
       { "key": "minDurationSec", "type": "integer", "label": "Minimum recording (seconds)", "min": 0, "max": 3600, "step": 5, "defaultValue": 10 },
       { "key": "notifyOnSync", "type": "boolean", "label": "Notify when a sync finishes", "defaultValue": true },
-      { "key": "icon", "type": "string", "label": "Bar glyph", "defaultValue": "󰍉" },
+      { "key": "icon", "type": "string", "label": "Bar glyph", "defaultValue": "󰧔" },
       { "key": "showBattery", "type": "boolean", "label": "Show battery in the bar", "defaultValue": true },
       { "key": "audioDir", "type": "path", "label": "Audio folder", "defaultValue": "~/Music/E1录音" }
     ]

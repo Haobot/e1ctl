@@ -25,7 +25,7 @@ BarWidget {
   readonly property int refreshIntervalSec: Math.max(15, Math.round(Number(setting("refreshIntervalSec", 60)) || 60))
   readonly property int minDurationSec: Math.max(0, Math.round(Number(setting("minDurationSec", 10)) || 10))
   readonly property bool notifyOnSync: setting("notifyOnSync", true)
-  readonly property string iconGlyph: setting("icon", "󰍉")
+  readonly property string iconGlyph: setting("icon", "󰧔")
   readonly property bool showBattery: setting("showBattery", true)
   readonly property string audioDir: setting("audioDir", "~/Music/E1录音")
 
@@ -349,8 +349,11 @@ BarWidget {
   readonly property string barText: {
     if (root.state === Model.STATE_SYNCING) return ""
     var dev = Model.deviceOf(root.status)
-    if (root.showBattery && dev && typeof dev.battery === "number") return String(dev.battery) + "%"
-    return root.iconGlyph
+    var battery = root.showBattery && dev && typeof dev.battery === "number"
+      ? String(dev.battery) + "%" : ""
+    // The recorder glyph stays visible so the widget reads as a device, not
+    // just a number; the battery rides beside it.
+    return battery !== "" ? root.iconGlyph + " " + battery : root.iconGlyph
   }
 
   readonly property string syncLabel: {
@@ -438,6 +441,9 @@ BarWidget {
     function status(): string {
       return JSON.stringify({
         state: root.state,
+        barText: root.barText,
+        iconGlyph: root.iconGlyph,
+        showBattery: root.showBattery,
         status: root.status,
         jobs: root.jobs,
         progress: root.progress

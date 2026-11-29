@@ -55,7 +55,7 @@ Panel {
   readonly property string deviceSerial: setting("device", "")
   readonly property var apiSettings: ({ server: server, device: deviceSerial })
   readonly property bool notifyOnSync: setting("notifyOnSync", true)
-  readonly property string iconGlyph: setting("icon", "󰍉")
+  readonly property string iconGlyph: setting("icon", "󰧔")
 
   readonly property color foreground: panel.bar ? panel.bar.barForeground : Commons.Color.foreground
   readonly property color urgent: panel.bar ? panel.bar.urgent : Commons.Color.urgent
