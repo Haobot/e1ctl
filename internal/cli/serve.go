@@ -1,0 +1,38 @@
+package cli
+
+import (
+	"github.com/spf13/cobra"
+
+	"e1ctl/internal/server"
+	"e1ctl/internal/sync"
+)
+
+func newServeCmd() *cobra.Command {
+	var addr string
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "run the local HTTP API",
+		Long:  "Serves the same operations as the CLI over a local HTTP API. It binds loopback by default; set server.auth_token to expose it beyond this machine, and put it behind TLS for remote use.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a, err := app()
+			if err != nil {
+				return OpError(err)
+			}
+			defer a.Close()
+			sink := sync.Func(func(e sync.Event) {
+				cmd.Printf("sync: %s\n", e.Kind)
+			})
+			a.Sink = sink
+			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, NewLogger(a.Config.LogLevel))
+			srv.AttachSink(sink)
+			if a.Config.SyncOnStart {
+				go func() {
+					_, _ = a.Worker.Run(cmd.Context(), sync.ConfigOptions(a.Config))
+				}()
+			}
+			return OpError(srv.Run(cmd.Context(), addr))
+		},
+	}
+	cmd.Flags().StringVar(&addr, "addr", "", "listen address (default from config, 127.0.0.1:8787)")
+	return cmd
+}

@@ -1,0 +1,15 @@
+# Let a non-root user's adb claim the Sogou E1 over USB.
+#
+# Confirmed on the target machine (Arch/Omarchy):
+#   before enabling adb:  2207:0001  Sogou E1 AI Recorder   (MTP only)
+#   after enabling adb:   2207:0011  E1 AI Recorder         (MTP + "ADB Interface")
+#
+# Both are Rockchip vendor 0x2207, so the rule matches the vendor rather than
+# one product id; a plain `adb` on the pen exposes no other interfaces.
+#
+# Install as root:
+#   install -Dm644 systemd/99-e1-adb.rules /etc/udev/rules.d/99-e1-adb.rules
+#   udevadm control --reload
+#   udevadm trigger --subsystem-match=usb --attr-match=idVendor=2207
+# then unplug and replug the pen.
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", MODE="0660", GROUP="adbusers", TAG+="uaccess"

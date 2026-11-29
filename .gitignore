@@ -1,0 +1,5 @@
+/e1ctl
+/build/
+*.db
+*.db-wal
+*.db-shm

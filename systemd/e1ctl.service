@@ -1,0 +1,21 @@
+[Unit]
+Description=e1ctl — local API for a Sogou E1 recorder over USB
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/e1ctl serve
+# The API binds loopback by default. Restart on failure; a missing pen is not a
+# failure, it is simply reported by the API.
+Restart=on-failure
+RestartSec=5
+# Do not run as root: adb needs access to the USB device, not root privileges.
+User=%U
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+StateDirectory=e1ctl
+ReadWritePaths=%h/Music
+
+[Install]
+WantedBy=default.target

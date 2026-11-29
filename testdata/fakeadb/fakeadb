@@ -1,0 +1,94 @@
+#!/bin/sh
+# fakeadb — a stand-in for the adb binary used by e1ctl's tests.
+#
+# It fakes one Sogou E1: `devices` lists it, `shell` answers the probe and
+# component commands from fixtures, and `pull`/`push` move files in and out of
+# a fake device tree. Everything lives under $FAKEADB_ROOT.
+set -u
+
+ROOT="${FAKEADB_ROOT:?FAKEADB_ROOT must point at the fake device tree}"
+FIX="${FAKEADB_FIXTURE:?FAKEADB_FIXTURE must point at the fixture directory}"
+DEV="$ROOT/device"
+
+# Optional leading `-s <serial>`.
+if [ "${1:-}" = "-s" ]; then
+  shift
+  serial="${1:-}"
+  shift || true
+fi
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  start-server)
+    echo "* daemon started successfully"
+    exit 0
+    ;;
+  devices)
+    echo "List of devices attached"
+    printf '%s\t%s\n' "${FAKEADB_SERIAL:-fake-e1-0001}" "device"
+    exit 0
+    ;;
+esac
+
+case "$cmd" in
+  shell)
+    # The whole shell command is the remaining argv joined by spaces, which is
+    # how adb itself passes it.
+    shell_cmd="$*"
+    case "$shell_cmd" in
+      "cat /proc/device-tree/model"*)
+        cat "$FIX/probe.txt" 2>/dev/null || { echo "fixture probe.txt missing" >&2; exit 1; }
+        ;;
+      "echo SYNC="*)
+        cat "$FIX/components.txt" 2>/dev/null || { echo "fixture components.txt missing" >&2; exit 1; }
+        ;;
+      'now=$(date +%s);'*)
+        printf '%s\n' "$shell_cmd" | python3 "$(dirname "$0")/fakeadb_ages.py" "$DEV"
+        ;;
+      "wc -c < "*)
+        p="${shell_cmd#wc -c < }"
+        p="${p%% 2>/dev/null}"
+        if [ -f "$DEV$p" ]; then wc -c < "$DEV$p"; else exit 0; fi
+        ;;
+      "mkdir -p "*|"chmod "*|"mv "*|"kill "*|"sync"*|"rm -f "*|"rm -rf "*|"touch "*|"grep "*|"pidof "*|"setsid "*|"true"*|"wc -c "*)
+        echo OK
+        ;;
+      *)
+        echo "fakeadb: unhandled shell command: $shell_cmd" >&2
+        exit 1
+        ;;
+    esac
+    exit 0
+    ;;
+  pull)
+    remote="$1"
+    local="$2"
+    if [ "$remote" = "/userdata/databases/E1-DATA.db" ]; then
+      cp "$FIX/E1-DATA.db" "$local" || exit 1
+      echo "1 file pulled, 0 skipped."
+      exit 0
+    fi
+    if [ -f "$DEV$remote" ]; then
+      mkdir -p "$(dirname "$local")"
+      cp "$DEV$remote" "$local" || exit 1
+      echo "1 file pulled, 0 skipped."
+      exit 0
+    fi
+    echo "adb: error: remote object '$remote' does not exist" >&2
+    exit 1
+    ;;
+  push)
+    local="$1"
+    remote="$2"
+    mkdir -p "$DEV$(dirname "$remote")"
+    cp "$local" "$DEV$remote" || exit 1
+    echo "1 file pushed, 0 skipped."
+    exit 0
+    ;;
+  *)
+    echo "fakeadb: unhandled command: $cmd $*" >&2
+    exit 1
+    ;;
+esac

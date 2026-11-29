@@ -1,0 +1,12 @@
+RK3308-sogou-e1
+HAS_DB
+androidboot.serialno=SG1234567890
+synced
+BAT=86
+CHG=Discharging
+FREE=29045000
+FW=1.2.3
+WIFI_INSTALLED
+WIFI_RUNNING
+bssid=AA:BB:CC:DD:EE:FF
+ssid=Office-WiFi

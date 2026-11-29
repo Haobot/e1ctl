@@ -1,0 +1,54 @@
+# e1ctl — control a Sogou E1 recorder over USB (adb) on Linux.
+#
+# The binary embeds the pen-side programs (e1sync.sh, auto_reboot.sh and the
+# e1wifi uploader), so a normal `make` only needs the Go toolchain.
+
+BIN      := e1ctl
+SRC      := ./cmd/e1ctl
+LDFLAGS  := -s -w
+ASSETS   := internal/assets
+PEN_DIR  ?= ../yinloo/pen
+UPLOADER := $(PEN_DIR)/e1wifi
+
+.PHONY: all build test race fmt vet clean install pen-uploader
+
+all: build
+
+build:
+	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) $(SRC)
+
+# pen-uploader rebuilds the arm64 uploader from the app repository and embeds
+# it. Requires a Go toolchain; the prebuilt copy in internal/assets is used
+# when this target is not run.
+pen-uploader:
+	$(MAKE) -C $(UPLOADER) arm64
+	cp $(UPLOADER)/build/e1wifi-arm64 $(ASSETS)/e1wifi-arm64
+
+# refresh-uploader does the same with a plain go build, for checkouts where
+# the pen module has no Makefile.
+refresh-uploader:
+	(cd $(UPLOADER) && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+	  go build -trimpath -buildvcs=false -ldflags "-s -w" -o build/e1wifi-arm64 .)
+	cp $(UPLOADER)/build/e1wifi-arm64 $(ASSETS)/e1wifi-arm64
+
+test:
+	go test ./...
+
+race:
+	go test -race ./...
+
+fmt:
+	gofmt -w .
+
+vet:
+	go vet ./...
+
+clean:
+	rm -f $(BIN)
+	go clean -testcache
+
+install: build
+	install -Dm755 $(BIN) $(DESTDIR)/usr/bin/$(BIN)
+	install -Dm644 systemd/e1ctl.service $(DESTDIR)/usr/lib/systemd/user/e1ctl.service
+	install -Dm644 systemd/99-e1-adb.rules $(DESTDIR)/usr/lib/udev/rules.d/99-e1-adb.rules
+	install -Dm644 config.example.yaml $(DESTDIR)/usr/share/e1ctl/config.example.yaml

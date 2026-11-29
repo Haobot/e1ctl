@@ -1,0 +1,40 @@
+# e1ctl configuration. Copy to ~/.config/e1ctl/config.yaml and edit.
+# Every value can also be set with an E1CTL_* environment variable.
+
+# adb binary to use, or a full path.
+adb_path: adb
+
+# Optional adb serial. Empty = the first E1 found.
+device: ""
+
+# Where recordings land: <audio_dir>/<device_name>/yyyy-MM/<basename>.
+audio_dir: ~/Music/E1录音
+device_name: 搜狗E1
+
+# Recordings shorter than this are recorded as handled and not copied.
+min_duration_sec: 10
+
+# Copy new recordings when `e1ctl serve` starts.
+sync_on_start: true
+
+# Timezone used to parse the pen's createTime (default Asia/Shanghai, which is
+# what the macOS app uses).
+timezone: Asia/Shanghai
+
+# pull = copy the database and read it locally (matches the Mac app).
+# live  = query the pen's own sqlite3 (faster; falls back to pull).
+db_mode: pull
+
+server:
+  addr: 127.0.0.1:8787
+  # Required when addr is not loopback. The API is plaintext HTTP; put it
+  # behind a TLS reverse proxy for remote use.
+  auth_token: ""
+  request_timeout: 30s
+
+store_path: ~/.local/share/e1ctl/e1.db
+log_level: info
+
+# A single file pull may take a long time on a slow cable.
+pull_timeout: 1800s
+adb_timeout: 120s
