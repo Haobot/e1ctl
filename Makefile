@@ -12,7 +12,7 @@ ASSETS   := internal/assets
 PEN_DIR  ?=
 UPLOADER := $(PEN_DIR)/e1wifi
 
-.PHONY: all build test race fmt vet clean install pen-uploader
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader
 
 all: build
 
@@ -57,3 +57,9 @@ install: build
 	install -Dm644 systemd/e1ctl.service $(DESTDIR)/usr/lib/systemd/user/e1ctl.service
 	install -Dm644 systemd/99-e1-adb.rules $(DESTDIR)/usr/lib/udev/rules.d/99-e1-adb.rules
 	install -Dm644 config.example.yaml $(DESTDIR)/usr/share/e1ctl/config.example.yaml
+
+# Copy the Omarchy shell plugin into ~/.config/omarchy/plugins and add it to
+# the bar layout. Run omarchy/install-plugin.sh --no-layout to skip the
+# shell.json edit.
+install-plugin:
+	./omarchy/install-plugin.sh
