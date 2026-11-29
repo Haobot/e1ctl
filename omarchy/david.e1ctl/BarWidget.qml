@@ -26,7 +26,6 @@ BarWidget {
   readonly property int minDurationSec: Math.max(0, Math.round(Number(setting("minDurationSec", 10)) || 10))
   readonly property bool notifyOnSync: setting("notifyOnSync", true)
   readonly property string iconGlyph: setting("icon", "󰧔")
-  readonly property bool showBattery: setting("showBattery", true)
   readonly property string audioDir: setting("audioDir", "~/Music/E1录音")
 
   // What Api.js needs. `device` is validated there before it reaches a URL.
@@ -348,12 +347,9 @@ BarWidget {
 
   readonly property string barText: {
     if (root.state === Model.STATE_SYNCING) return ""
-    var dev = Model.deviceOf(root.status)
-    var battery = root.showBattery && dev && typeof dev.battery === "number"
-      ? String(dev.battery) + "%" : ""
-    // The recorder glyph stays visible so the widget reads as a device, not
-    // just a number; the battery rides beside it.
-    return battery !== "" ? root.iconGlyph + " " + battery : root.iconGlyph
+    // Just the recorder glyph; the battery and everything else live in the
+    // tooltip and the panel.
+    return root.iconGlyph
   }
 
   readonly property string syncLabel: {
@@ -443,7 +439,6 @@ BarWidget {
         state: root.state,
         barText: root.barText,
         iconGlyph: root.iconGlyph,
-        showBattery: root.showBattery,
         status: root.status,
         jobs: root.jobs,
         progress: root.progress

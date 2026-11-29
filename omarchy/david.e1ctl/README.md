@@ -16,7 +16,7 @@ corrupts a copy.
   sandbox does not cover `~/.local/share/e1ctl`.
 - `curl` (on Omarchy it is `/usr/bin/curl`).
 - A Nerd Font with the cassette glyph `󰧔` for the bar icon (optional; the
-  battery percentage is shown as text when **Show battery** is on).
+  battery still shows in the tooltip and the panel).
 
 ## Install
 
@@ -69,15 +69,14 @@ Read from the widget’s `shell.json` entry, or `omarchy bar set david.e1ctl <ke
 | `refreshIntervalSec` | `60` | bar refresh (minimum 15) |
 | `minDurationSec` | `10` | sync minimum recording length |
 | `notifyOnSync` | `true` | notification when a sync finishes |
-| `icon` | `󰧔` | bar glyph when the battery is hidden |
-| `showBattery` | `true` | show the battery percentage in the bar |
+| `icon` | `󰧔` | bar glyph |
 | `audioDir` | `~/Music/E1录音` | shown for **Reveal**; never written to |
 
 ## Behaviour and limits
 
-- The bar shows the cassette glyph plus the battery percentage when the pen is
-  connected (`󰧔 100%`); with **Show battery** off, or the battery unknown, it
-  shows the glyph alone. While a sync runs it shows a spinner and `i/N`.
+- The bar shows just the cassette glyph; the battery, clock and everything
+  else live in the tooltip and the panel. While a sync runs the bar shows a
+  spinner and `i/N`.
 - The service is a prerequisite. When `/healthz` cannot be reached the bar is
   dim and the panel offers **Start service** and **Retry**.
 - A `502` from `/v1/status` or `/v1/recordings` means “no pen attached”; a
