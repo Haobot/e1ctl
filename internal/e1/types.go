@@ -1,5 +1,8 @@
 // Package e1 talks to a Sogou E1 recorder over adb: detection, status, the
 // recording list, pulling audio, and the pen-side helper programs.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
 package e1
 
 import "time"

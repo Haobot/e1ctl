@@ -1,6 +1,9 @@
 // Package adb is a thin wrapper around the adb binary. It never builds shell
 // strings by interpolation: device-supplied values travel as separate argv
 // elements and are validated by the caller (internal/e1).
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
 package adb
 
 import (

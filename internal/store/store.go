@@ -1,6 +1,9 @@
 // Package store persists e1ctl's state: devices, recordings, jobs, and the
 // per-device handled/before/clock_off sets. It uses a pure-Go SQLite driver so
 // the binary stays static.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
 package store
 
 import (

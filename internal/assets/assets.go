@@ -1,5 +1,8 @@
 // Package assets carries the programs we install on the pen, embedded in the
 // e1ctl binary so a headless box needs nothing else.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
 package assets
 
 import (

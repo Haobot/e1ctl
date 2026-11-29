@@ -1,4 +1,7 @@
 // Package cli implements the e1ctl command tree.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
 package cli
 
 import (
