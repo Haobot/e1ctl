@@ -4,16 +4,22 @@ After=network.target
 
 [Service]
 Type=simple
+# Intended for ~/.config/systemd/user/; `make install` puts the binary at
+# /usr/bin/e1ctl. For a user-local install (binary in ~/.local/bin), override
+# ExecStart with a drop-in or edit this line.
 ExecStart=/usr/bin/e1ctl serve
 # The API binds loopback by default. Restart on failure; a missing pen is not a
 # failure, it is simply reported by the API.
 Restart=on-failure
 RestartSec=5
-# Do not run as root: adb needs access to the USB device, not root privileges.
-User=%U
 NoNewPrivileges=true
 ProtectSystem=strict
-ProtectHome=read-only
+# listPull() copies the pen database to a temp dir under /tmp; ProtectSystem=strict
+# makes /tmp read-only, so give the service a private writable /tmp.
+PrivateTmp=true
+# Do not use ProtectHome=read-only here: StateDirectory lives under
+# ~/.local/share and would become unwritable, breaking the SQLite store.
+# StateDirectory=e1ctl provides ~/.local/share/e1ctl (the default store path).
 StateDirectory=e1ctl
 ReadWritePaths=%h/Music
 
