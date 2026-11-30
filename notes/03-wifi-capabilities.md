@@ -1,8 +1,9 @@
 # 03 — What the pen can do over Wi-Fi
 
 Research toward a possible Wi-Fi path in `e1ctl`. `e1ctl` today is USB/adb
-only and treats the WiFi mailbox as out of scope (`README.md:8-10`); note 02
-lists a mailbox UI as a non-goal. This note records what the pen’s Wi-Fi
+only and treats the WiFi mailbox as out of scope (`README.md:8-10`); the
+archived plugin design (`archive/02-omarchy-plugin-design.md`) lists a mailbox
+UI as a non-goal. This note records what the pen’s Wi-Fi
 actually offers, what the bundled pen-side uploader already does, and what a
 Linux host could add. It is research, not a decision or a design.
 
@@ -182,9 +183,9 @@ Not possible or not useful:
 | `e1ctl wifi status` / `GET /v1/wifi/status` | read-only heartbeat view without USB | small OSS client |
 | `e1ctl wifi sync` / `POST /v1/wifi/sync` | download-and-delete mailbox sync as a job | OSS client + reuse sync/store |
 | `e1ctl wifi adb` | enable/test adb-over-Wi-Fi for existing commands | small, experimental |
-| Bar widget shows Wi-Fi state | note 02’s non-goal would need revisiting | depends on the above |
+| Bar widget shows Wi-Fi state | the archived plugin design’s non-goal would need revisiting | depends on the above |
 
-Any Wi-Fi work should keep secrets out of YAML and logs (`README.md:224-225`),
+Any Wi-Fi work should keep secrets out of YAML and logs (`README.md:269-270`),
 reuse the existing store’s `handled`/`before` sets, and route through one sync
 owner.
 

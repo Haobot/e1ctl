@@ -1,8 +1,8 @@
 # e1ctl — Research & Design Notes
 
-Notes from reading this repository (branch `main`, version `0.1.0`). The working
-tree is dirty: `README.md` and five test files under `internal/` are modified but
-uncommitted.
+Notes kept alongside the code (branch `main`, version `0.1.0`). They record
+what the program and the pen do, what was tried, and where open ideas remain;
+`file:line` references track the current working tree.
 
 `e1ctl` is a single static Go program that controls a **Sogou E1** recorder over
 **USB (adb)** on Linux. It runs as a CLI and as a loopback HTTP server, and it
@@ -12,20 +12,21 @@ deliberately out of scope.
 | Note | What it covers |
 |---|---|
 | [01-e1ctl-surface.md](01-e1ctl-surface.md) | The program's surface: device model, CLI, HTTP API, JSON shapes, sync semantics, state, config, packaging, and the gaps a UI client hits |
-| [02-omarchy-plugin-design.md](02-omarchy-plugin-design.md) | Design for an Omarchy shell plugin (bar widget + panel) that drives `e1ctl` |
 | [03-wifi-capabilities.md](03-wifi-capabilities.md) | What the pen can do over Wi-Fi: stock cloud status, the bundled OSS uploader and mailbox protocol, adb-over-Wi-Fi, and options for a Linux client |
 | [04-qianwen-speech-long-audio.md](04-qianwen-speech-long-audio.md) | 千问AI平台 TTS/STT APIs and a brainstorm for transcribing/synthesising hour-long E1 recordings |
 | [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built scripts/binaries on the pen: Buildroot/glibc facts from a live probe, static-binary and boot-hook recipes, Debian chroot and native-menu integration from external projects |
 | [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | The bundled pen-side WiFi uploader: high-level local-vs-remote overview, then config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 
-Reading order: 01, then 02. Note 02 depends on the API facts in 01. Note 03
-is standalone research toward a possible Wi-Fi path; it uses external upstream
-and news sources, not just this repository. Note 04 is standalone research
-toward possible cloud speech features; it uses the platform’s documentation,
-not live API calls. Note 05 is standalone research toward running our own
-software on the pen; it mixes a live probe of this unit with external project
-documentation. Note 06 is the function-level companion to note 03 §3: it stays
-with the pen-side uploader itself.
+Reading order: start with 01 (interface reference), then 03–06, which are
+standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
+05 toward running our own software on the pen, and 06 the function-level
+companion to 03 §3.
+
+## Archived
+
+Plans and designs that have since been implemented are moved to
+[archive/](archive/) and are no longer updated. See
+[archive/README.md](archive/README.md).
 
 ## Conventions
 
@@ -37,6 +38,6 @@ with the pen-side uploader itself.
 
 ## Repository note
 
-`.gitignore` ignores `/e1ctl`, `/build/`, `*.db`, `*.db-wal`, `*.db-shm`. It does
-**not** ignore `notes/`, so these files are untracked-but-visible rather than
-ignored. Add `!/notes/` or commit them explicitly if they should be versioned.
+`.gitignore` ignores `/e1ctl`, `/build/`, `/pen/e1wifi/build/`, `*.db`,
+`*.db-wal`, `*.db-shm`. It does not ignore `notes/`, so the notes are versioned
+with the code.

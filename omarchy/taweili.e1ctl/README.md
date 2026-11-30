@@ -1,7 +1,8 @@
 # E1 Recorder — Omarchy shell plugin
 
 A bar widget and panel for the Sogou E1 recorder, driven by `e1ctl` (USB/adb)
-and its loopback HTTP API. The design is in `notes/02-omarchy-plugin-design.md`.
+and its loopback HTTP API. The original design is archived in
+`notes/archive/02-omarchy-plugin-design.md`.
 
 The bar answers “is the pen connected, charged and healthy?” with a single
 recorder glyph. The panel is a **recordings-first library**: a context strip

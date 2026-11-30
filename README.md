@@ -202,9 +202,9 @@ Plugin settings, read from its `shell.json` entry or
 | `icon` | `󰧔` | bar glyph |
 | `audioDir` | `~/Music/E1录音` | shown for **Reveal**; never written to |
 
-Design notes are in `notes/02-omarchy-plugin-design.md`; run the plugin tests
-with `node --test omarchy/taweili.e1ctl/tests/` (a fixture server stands in for
-e1ctl, so no pen is needed).
+The original design is archived in `notes/archive/02-omarchy-plugin-design.md`;
+run the plugin tests with `node --test omarchy/taweili.e1ctl/tests/` (a fixture
+server stands in for e1ctl, so no pen is needed).
 
 ---
 

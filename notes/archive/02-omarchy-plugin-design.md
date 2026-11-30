@@ -1,8 +1,12 @@
 # 02 — Design: an Omarchy shell plugin for e1ctl
 
+> **Archived 2026-11-30.** This design was implemented as the
+> [`omarchy/taweili.e1ctl`](../../omarchy/taweili.e1ctl) plugin. Kept for
+> history; the plugin’s code and README are authoritative now.
+
 A bar widget and panel that show the Sogou E1’s state and drive `e1ctl` without
 a terminal. This is a design document, not code. API facts are in
-[01](01-e1ctl-surface.md); Omarchy plugin mechanics are from the installed shell
+[01](../01-e1ctl-surface.md); Omarchy plugin mechanics are from the installed shell
 (`/usr/share/omarchy/shell/`, `~/.config/omarchy/plugins/`).
 
 ## 1. Goal
