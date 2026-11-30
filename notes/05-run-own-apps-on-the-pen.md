@@ -324,9 +324,11 @@ items. Mechanism (`e1-debian/mic/build-apps.py`, `patch-menu.py`):
    and a `qmlscene` UI.
 
 This is strictly version-pinned: the offsets and compressed slot belong to
-that one `SogouE1` build. For e1ctl purposes, treat it as a demonstration that
-native integration is possible, not as the default deployment path. The
-standalone route (§2–§3) is safer and reversible.
+that one `SogouE1` build. A minimal, tested implementation of exactly this flow
+ships in [`examples/e1-hello/`](../examples/e1-hello/README.md) (patcher, router,
+launcher, trigger daemon, installer/uninstaller). For e1ctl purposes, treat the
+menu patch as a demonstration that native integration is possible, not as the
+default deployment path. The standalone route (§2–§3) is safer and reversible.
 
 ## 6. What you can realistically build
 
@@ -481,7 +483,8 @@ from those commands unless marked external.
 This repository: `README.md` (§1 device facts), `internal/e1/detect.go`
 (probe), `internal/e1/programs.go:28-36,196-306,381-405` (destinations,
 install/start, push), `internal/assets/{e1sync.sh,auto_reboot.sh}`,
-`notes/01-e1ctl-surface.md`, `notes/03-wifi-capabilities.md`.
+`examples/e1-hello/` (native-menu demo), `notes/01-e1ctl-surface.md`,
+`notes/03-wifi-capabilities.md`.
 
 External projects:
 
