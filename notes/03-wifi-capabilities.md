@@ -41,6 +41,9 @@ exists.
 
 ## 3. The bundled uploader: e1wifi 1.2.2
 
+For a function-level walkthrough of this program (main loop, recording
+selection, signing, heartbeat), see note 06.
+
 `internal/assets/e1wifi-arm64` is built from upstream `pen/e1wifi/main.go`;
 `internal/assets/assets.go:18` pins `UploaderVersion = "1.2.2"`.
 

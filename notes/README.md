@@ -16,6 +16,7 @@ deliberately out of scope.
 | [03-wifi-capabilities.md](03-wifi-capabilities.md) | What the pen can do over Wi-Fi: stock cloud status, the bundled OSS uploader and mailbox protocol, adb-over-Wi-Fi, and options for a Linux client |
 | [04-qianwen-speech-long-audio.md](04-qianwen-speech-long-audio.md) | 千问AI平台 TTS/STT APIs and a brainstorm for transcribing/synthesising hour-long E1 recordings |
 | [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built scripts/binaries on the pen: Buildroot/glibc facts from a live probe, static-binary and boot-hook recipes, Debian chroot and native-menu integration from external projects |
+| [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | Deep dive on the bundled pen-side WiFi uploader: config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 
 Reading order: 01, then 02. Note 02 depends on the API facts in 01. Note 03
 is standalone research toward a possible Wi-Fi path; it uses external upstream
@@ -23,7 +24,8 @@ and news sources, not just this repository. Note 04 is standalone research
 toward possible cloud speech features; it uses the platform’s documentation,
 not live API calls. Note 05 is standalone research toward running our own
 software on the pen; it mixes a live probe of this unit with external project
-documentation.
+documentation. Note 06 is the function-level companion to note 03 §3: it stays
+with the pen-side uploader itself.
 
 ## Conventions
 
