@@ -170,6 +170,22 @@ page restores the recorder UI. Rollback leaves `/userdata/system/SogouE1` and
 Headless alternative while debugging discovery: push `discover-arm64` and run
 `discover-arm64 browse --timeout 5s` in an `adb shell`.
 
+## Verified on hardware (2026-11-30)
+
+- Host: `e1ctl serve` with `mdns.enabled: true`, a token and
+  `--addr 0.0.0.0:8787` advertised `test-host` on `192.168.3.189` and
+  `192.168.3.94`; `e1ctl discover --json` re-discovered it with the actual port
+  and the TXT `{path:/v1, version:0.2.0, auth:required}`.
+- Pen: the associated pen (`192.168.3.228`, `wlan0`, SSID `HUAWEI-10P8UN`) ran
+  `discover-arm64 browse --json` and listed the same host, addresses, port and
+  TXT.
+- The host's Mihomo TUN address (`198.18.0.1`) was not advertised, confirming
+  the address denylist against a real VPN interface.
+
+Not yet exercised: the installed menu app/UI, the `/hosts` + `/sync` round trip
+through `discover-arm64 serve` (the pen dropped off adb mid-test), and the
+e1-hello coexistence guard.
+
 ## Caveats
 
 - Works only on the pinned stock build; the patcher aborts on another SHA-256.

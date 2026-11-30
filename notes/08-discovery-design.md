@@ -922,17 +922,24 @@ Implemented and committed:
 - `Makefile`: `pen-discovery-test` and `pen-discovery-build`; `make test` covers
   the nested module.
 
-Verified on this LAN (2026-11-30): with `mdns.enabled: true`, a token and
-`--addr 0.0.0.0:18787`, `e1ctl serve` logged `advertising test-host
-_e1ctl._tcp on 192.168.3.189, 192.168.3.94:18787`, and `e1ctl discover
---json` returned the instance, both addresses, the actual port and the TXT
-`{path:/v1, version:0.2.0, auth:required}`; shutdown logged the goodbye. The
-arm64 backend builds static and is about 7.5 MB (browser + backend, larger than
-the 3.4 MB minimal resolver spike).
+Verified on this LAN (2026-11-30):
 
-Not yet verified: the pen-side browse and UI (needs a Wi-Fi association), the
-menu patch on the device, and the coexistence guard.
-`examples/e1-discovery/README.md` carries the device verification steps.
+- Host self-discovery: with `mdns.enabled: true`, a token and
+  `--addr 0.0.0.0:8787`, `e1ctl serve` logged `advertising test-host
+  _e1ctl._tcp on 192.168.3.189, 192.168.3.94:8787`, and `e1ctl discover
+  --json` returned the instance, both addresses, the actual port and the TXT
+  `{path:/v1, version:0.2.0, auth:required}`; shutdown logged the goodbye.
+- Pen-side browse: the associated pen (`192.168.3.228`, `wlan0`) ran
+  `discover-arm64 browse --json` and listed the same host, addresses, port and
+  TXT. The host's Mihomo TUN address (`198.18.0.1`) was correctly **not**
+  advertised, confirming the address denylist against a real VPN interface.
+- The arm64 backend builds static and is about 7.5 MB (browser + backend, larger
+  than the 3.4 MB minimal resolver spike).
+
+Not yet verified: the pen `serve` backend's `/hosts` and `/sync` round trip (the
+pen dropped off adb mid-test), the menu patch/UI on the device, and the
+e1-hello coexistence guard. `examples/e1-discovery/README.md` carries the
+device verification steps.
 
 ## 13. Sources
 
