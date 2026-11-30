@@ -163,7 +163,9 @@ To sync once at boot instead of serving, replace `ExecStart` with
 - **mDNS discovery is opt-in.** With `mdns.enabled: true`, a non-loopback bind
   and a token, `e1ctl serve` advertises `_e1ctl._tcp` on the LAN so the pen
   client can find the host. The token is never published. `e1ctl discover`
-  browses the same service from the host.
+  browses the same service from the host. The pen must be able to reach the
+  API port, so open it in the host firewall (for example
+  `sudo ufw allow 8787/tcp`).
 
 ### 2.6 Omarchy shell plugin
 

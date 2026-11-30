@@ -69,10 +69,10 @@ func TestChooseAddrs(t *testing.T) {
 		wantErr      bool
 	}{
 		{
-			name:    "specific bind",
-			bind:    net.ParseIP("192.168.1.10"),
-			ifaces:  []ifaceAddr{ifi("eth0", up, "192.168.1.10")},
-			wantIPs: []string{"192.168.1.10"},
+			name:       "specific bind",
+			bind:       net.ParseIP("192.168.1.10"),
+			ifaces:     []ifaceAddr{ifi("eth0", up, "192.168.1.10")},
+			wantIPs:    []string{"192.168.1.10"},
 			wantIfaces: []string{"eth0"},
 		},
 		{
@@ -274,7 +274,12 @@ func TestStartGateDoesNotRegister(t *testing.T) {
 	collectInterfaces = func() ([]ifaceAddr, string, error) { return nil, "", nil }
 
 	for _, cfg := range []config.Config{
-		func() config.Config { c := config.Default(); c.MDNS.Enabled = true; c.Server.AuthToken = "tok"; return c }(),
+		func() config.Config {
+			c := config.Default()
+			c.MDNS.Enabled = true
+			c.Server.AuthToken = "tok"
+			return c
+		}(),
 		func() config.Config { c := config.Default(); c.MDNS.Enabled = true; return c }(),
 	} {
 		a := NewAdvertiser(cfg, "0.2.0", log.New(io.Discard, "", 0))

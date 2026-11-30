@@ -925,21 +925,41 @@ Implemented and committed:
 Verified on this LAN (2026-11-30):
 
 - Host self-discovery: with `mdns.enabled: true`, a token and
-  `--addr 0.0.0.0:8787`, `e1ctl serve` logged `advertising test-host
-  _e1ctl._tcp on 192.168.3.189, 192.168.3.94:8787`, and `e1ctl discover
+  `--addr 0.0.0.0:53317`, `e1ctl serve` logged `advertising test-host
+  _e1ctl._tcp on 192.168.3.189, 192.168.3.94:53317`, and `e1ctl discover
   --json` returned the instance, both addresses, the actual port and the TXT
   `{path:/v1, version:0.2.0, auth:required}`; shutdown logged the goodbye.
-- Pen-side browse: the associated pen (`192.168.3.228`, `wlan0`) ran
-  `discover-arm64 browse --json` and listed the same host, addresses, port and
-  TXT. The host's Mihomo TUN address (`198.18.0.1`) was correctly **not**
-  advertised, confirming the address denylist against a real VPN interface.
+- Pen browse: the associated pen (`192.168.3.228`, `wlan0`, SSID
+  `HUAWEI-10P8UN`) ran `discover-arm64 browse --json` and listed the same host,
+  addresses, port and TXT.
+- Pen backend: `discover-arm64 serve` returned `GET /hosts` with the host and
+  `health.ok=true`; `POST /sync` (`dry_run`) returned a job id and
+  `GET /jobs/<id>` followed it to `done`, with the pen's IP visible in the host
+  access log.
+- Menu/UI: with the app installed, `killall SogouE1` loaded the patched menu and
+  the router started the backend; `POST /9` started `qmlscene Hosts.qml`, which
+  then polled `/hosts` every 3 s.
+- Coexistence: with e1-hello installed, `install.sh` refused (exit 1); `FORCE=1`
+  backed e1-hello up to `backup-<timestamp>/`; `uninstall.sh` restored stock and
+  the backup was restored and hash-verified.
+- The host's Mihomo TUN address (`198.18.0.1`) was correctly **not** advertised,
+  confirming the address denylist against a real VPN interface.
 - The arm64 backend builds static and is about 7.5 MB (browser + backend, larger
   than the 3.4 MB minimal resolver spike).
 
-Not yet verified: the pen `serve` backend's `/hosts` and `/sync` round trip (the
-pen dropped off adb mid-test), the menu patch/UI on the device, and the
-e1-hello coexistence guard. `examples/e1-discovery/README.md` carries the
-device verification steps.
+Deployment findings from the live test:
+
+- The pen must be able to reach the host's API port. This host runs `ufw` with
+  the default `8787` blocked; the test used an allowed port (`53317`). A real
+  install needs `sudo ufw allow 8787/tcp` (or the chosen port).
+- `install.sh` writes the token via a temp file + `adb push`; piping it into
+  `adb shell 'cat > file'` hangs on a network adb transport.
+- `uninstall.sh` force-kills `qmlscene`; a plain `killall` left it holding
+  `/dev/fb0` so the stock UI could not restart.
+
+Not verified: a visual screenshot of `Hosts.qml` (Qt renders through DRM, so
+`/dev/fb0` reads black) and an on-screen tap of **Sync** (the `/sync` endpoint
+itself was exercised with `dry_run`).
 
 ## 13. Sources
 

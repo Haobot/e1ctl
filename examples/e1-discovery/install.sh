@@ -98,8 +98,15 @@ $ADB shell 'chmod 755 /userdata/system/SogouE1 /oem/SogouLunch.sh; sync'
 
 if [ -n "${E1CTL_DISCOVERY_TOKEN:-}" ]; then
     echo "== writing token from E1CTL_DISCOVERY_TOKEN"
-    printf '%s' "$E1CTL_DISCOVERY_TOKEN" | $ADB shell \
-        'mkdir -p /userdata/e1discovery; umask 077; cat > /userdata/e1discovery/token'
+    # Write through a temp file: `adb shell 'cat > file'` with a pipe can hang
+    # on a network adb transport because stdin EOF is not always forwarded.
+    umask 077
+    printf '%s' "$E1CTL_DISCOVERY_TOKEN" > "$BUILD/token"
+    chmod 600 "$BUILD/token"
+    $ADB shell 'mkdir -p /userdata/e1discovery'
+    $ADB push "$BUILD/token" /userdata/e1discovery/token >/dev/null
+    $ADB shell 'chmod 600 /userdata/e1discovery/token'
+    rm -f "$BUILD/token"
 elif [ -n "$TOKEN_FILE" ]; then
     echo "== pushing token from $TOKEN_FILE"
     if [ ! -f "$TOKEN_FILE" ]; then

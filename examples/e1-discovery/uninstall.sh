@@ -12,9 +12,12 @@ fi
 PURGE="${PURGE:-0}"
 
 echo "== stopping the discovery page and backend"
+# qmlscene can ignore SIGTERM while it holds /dev/fb0; force it and wait so the
+# stock UI can take the framebuffer back.
 $ADB shell 'if [ -f /tmp/e1discovery.pid ]; then kill $(cat /tmp/e1discovery.pid) 2>/dev/null || true; fi;
-           killall discover-arm64 2>/dev/null || true;
-           killall qmlscene 2>/dev/null || true;
+           killall -9 discover-arm64 2>/dev/null || true;
+           killall -9 qmlscene 2>/dev/null || true;
+           n=0; while pidof qmlscene >/dev/null 2>&1 && [ "$n" -lt 10 ]; do sleep 1; n=$((n + 1)); done;
            rm -f /userdata/system/SogouE1 /oem/SogouLunch.sh /tmp/e1-discovery.enabled /tmp/e1discovery.pid;
            sync'
 

@@ -173,18 +173,36 @@ Headless alternative while debugging discovery: push `discover-arm64` and run
 ## Verified on hardware (2026-11-30)
 
 - Host: `e1ctl serve` with `mdns.enabled: true`, a token and
-  `--addr 0.0.0.0:8787` advertised `test-host` on `192.168.3.189` and
+  `--addr 0.0.0.0:53317` advertised `test-host` on `192.168.3.189` and
   `192.168.3.94`; `e1ctl discover --json` re-discovered it with the actual port
   and the TXT `{path:/v1, version:0.2.0, auth:required}`.
-- Pen: the associated pen (`192.168.3.228`, `wlan0`, SSID `HUAWEI-10P8UN`) ran
-  `discover-arm64 browse --json` and listed the same host, addresses, port and
-  TXT.
+- Pen browse: the associated pen (`192.168.3.228`, `wlan0`, SSID
+  `HUAWEI-10P8UN`) ran `discover-arm64 browse --json` and listed the same host,
+  addresses, port and TXT.
+- Backend round trip: `discover-arm64 serve` on the pen returned `GET /hosts`
+  with the host and `health.ok=true`, then `POST /sync` (`dry_run`) returned a
+  job id and `GET /jobs/<id>` followed it to `done`. The host log showed the
+  pen's IP making the requests.
+- Menu/UI: with the app installed, `killall SogouE1` loaded the patched menu and
+  the router started the backend; `POST /9` started `qmlscene Hosts.qml`, and
+  the page polled `/hosts` every 3 s (visible as `/healthz` requests from the
+  pen).
+- Coexistence: with e1-hello installed, `install.sh` refused (exit 1); after
+  `FORCE=1` it backed e1-hello up to `backup-<timestamp>/`. `uninstall.sh`
+  restored the stock UI; the e1-hello overrides were then restored from the
+  backup and verified by SHA-256.
 - The host's Mihomo TUN address (`198.18.0.1`) was not advertised, confirming
   the address denylist against a real VPN interface.
 
-Not yet exercised: the installed menu app/UI, the `/hosts` + `/sync` round trip
-through `discover-arm64 serve` (the pen dropped off adb mid-test), and the
-e1-hello coexistence guard.
+Deployment notes found while testing:
+
+- The pen must be able to reach the host's API port. On this host `ufw` is
+  active and the default `8787` is blocked; the test used an allowed port
+  (`53317`). Run `sudo ufw allow 8787/tcp` (or your port) for a real install.
+- `install.sh` writes the token through a temp file + `adb push`; piping it
+  into `adb shell 'cat > file'` hangs on a network adb transport.
+- `uninstall.sh` force-kills `qmlscene`; a plain `killall` left it holding
+  `/dev/fb0` and the stock UI could not restart.
 
 ## Caveats
 
