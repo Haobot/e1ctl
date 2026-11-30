@@ -1,10 +1,11 @@
 # 05 — Running our own apps on the pen
 
 Research toward running user-built programs on the **Sogou E1** itself, not just
-controlling it from the host. It combines a live probe of this unit on
-2026-11-30 with two open projects that already do this: `yinloo` (the upstream
-source of the bundled `e1wifi`) and the `AutoAction/sougou_e1` mod repository.
-It is research, not a decision or a design.
+controlling it from the host. It combines an extended live probe of this unit on
+2026-11-30, two public projects that already do this (`yinloo`, the upstream source
+of the bundled `e1wifi`, and the `AutoAction/sougou_e1` mod repository), and a
+survey of late-2026 community firmware work. It is research, not a decision or a
+design.
 
 “Verified” below means read on the attached pen over adb, or in the quoted
 repository. “External” means documented by one of those projects but not
@@ -62,6 +63,52 @@ Qt platform plugins installed: `linuxfb`, `minimal`, `offscreen`, `vnc` — no
 in `SogouLunch.sh`). A standalone QML app is therefore possible without
 touching the stock UI, but it must cooperate with `SogouE1` for the framebuffer
 (or replace it, §5).
+
+### 1.1 Compute, display and graphics (verified)
+
+| Item | Value |
+|---|---|
+| CPU | 4 × Cortex-A35; `cpuinfo` range 408 MHz–1.296 GHz, current `scaling_max_freq` 816 MHz, `interactive` governor |
+| RAM / swap | 502,956 kB total, no swap, ~340 MB available in normal use |
+| Thermal | three zones: soc 36 °C, logic 39 °C, battery 19 °C while idle on USB |
+| Display path | `/dev/fb0` 320×320×32 bpp (`fbset`: `rgba 8/16,8/8,8/0,0/0`); Rockchip DRM `card0` + `renderD128` also exist |
+| 3D GPU | none usable: RK3308 has no 3D GPU, and the userspace has no Mesa/EGL/GBM. `libdrm`/`libdrm_rockchip` exist for KMS/2D, not acceleration |
+| Video capture | none (`/dev/video*` absent) |
+
+### 1.2 Audio, input and sensors (verified)
+
+| Item | Value |
+|---|---|
+| Microphone capture | `hw:2,0` PDM mic array: **2–8 channels**, 8–192 kHz, `S16_LE`/`S24_LE`/`S32_LE`; `hw:0,0` codec capture has the same range; loopback card 7 |
+| Playback | `hw:0,0` acodec; PulseAudio plus `eq_drc_process`; ALSA loopback available |
+| Input | touch `st16xx` (`event0`), RK8xx power key (`event1`), headphone-jack detect (`event2`), `adc-keys` MARK/STOP/REC/volume (`event3`) |
+| ADC | SARADC IIO device exposes `in_voltage0_raw` … `in_voltage5_raw` under `/sys/bus/iio/devices/iio:device0/` |
+| Actuators | kernel has vibrator/LED GPIO machinery, but no userspace nodes were found (`/sys/class/leds` and `timed_output` empty) |
+| Camera | none |
+
+### 1.3 Connectivity and USB (verified unless marked)
+
+| Item | Value |
+|---|---|
+| Wi-Fi | two mac80211 phys: `phy0`/`wlan0` supports IBSS, managed, **AP**; `phy1`/`p2p0` adds **P2P-client/P2P-GO**. `hostapd` and `dnsmasq` are installed. AP/P2P are advertised capabilities, not exercised here |
+| Bluetooth | BlueZ 5.50 with `bluetoothd`/`obexd`, `bluealsa`, `btattach`, `rtk_hciattach`; the adapter is soft-blocked until unblocked and attached over `ttyS4` (H5) |
+| USB gadget | configfs UDC `ff400000.usb`; stock `/oem/.usb_config` binds **MTP + ADB** only. The init script parses UMS/NTB/ACM/UAC1/UAC2/UVC/RNDIS but creates/binds only adb and mtp (`rndis.gs4` is created, never linked). USB Ethernet/audio/video would need a custom script and matching kernel support — untested |
+| Wired network | none; USB RNDIS is theoretical |
+
+### 1.4 Stock runtime and suspend model (verified)
+
+Running daemons: `syslogd`/`klogd`, `udevd`, hardware `watchdog`, `dbus-daemon`,
+`ntpd`, `eq_drc_process`, `input-event-daemon`, `wpa_supplicant` + `dhcpcd`,
+`mtp-server`, `adbd`, and the Qt UI `SogouE1`. Only `hci_uart.ko` is a module;
+everything else is built into the kernel.
+
+Suspend is **app-driven**, not kernel idle: `/usr/bin/SogouE1` contains
+`AutoSleepManage` and writes `/sys/power/state`, and there is no `wake_lock`
+interface. Background daemons freeze with the system; RTC
+`/sys/class/rtc/rtc0/wakealarm` is writable and can schedule wakes. Replacing or
+killing `SogouE1` should remove the automatic sleeper (nothing else writes
+`/sys/power/state`), which is useful for always-on daemons but changes the
+recorder’s behaviour.
 
 ## 2. Execution routes
 
@@ -149,13 +196,16 @@ Gotchas:
 - `/oem` is writable but is also the factory-test area (`/oem/rockchip_test`,
   `/oem/AudioTest`, `.usb_config`). Back up anything you replace there.
 - The screen blanks and the SoC suspends to RAM (`/sys/power/state` =
-  `freeze mem`) after the stock UI goes idle; background helpers freeze with it.
-  `e1wifi` notices wake-up by comparing wall and monotonic clocks; RTC
-  `/sys/class/rtc/rtc0/wakealarm` is writable by root. Design long-running work
-  around suspend, or do it while the screen is awake.
+  `freeze mem`) when `SogouE1`’s `AutoSleepManage` decides to; background
+  helpers freeze with it. `e1wifi` notices wake-up by comparing wall and
+  monotonic clocks; RTC `/sys/class/rtc/rtc0/wakealarm` is writable by root.
+  Design long-running work around suspend, use the wakealarm, or replace the UI
+  (§1.4) if the machine must stay awake.
 - Wi-Fi is configured on the pen; there is no host API. During this probe
-  `wlan0` was `NO-CARRIER` and `wpa_state=INACTIVE`. `p2p0` exists, and
-  `softapServer` is installed, so AP/P2P modes may be reachable with more work.
+  `wlan0` was `NO-CARRIER` and `wpa_state=INACTIVE`. Both phys advertise AP and
+  P2P modes (§1.3) and `hostapd`/`dnsmasq` are installed, but a hotspot was not
+  started here. `softapServer` is a station-side helper (it drives `wpa_cli`
+  connect), not an access point.
 - `adb tcpip 5555` **is supported**: it prints `restarting in TCP mode port:
   5555` and drops the USB transport; `adb usb` brings it back after a few
   seconds. An actual `adb connect <ip>:5555` was not tested because the pen had
@@ -244,7 +294,80 @@ that one `SogouE1` build. For e1ctl purposes, treat it as a demonstration that
 native integration is possible, not as the default deployment path. The
 standalone route (§2–§3) is safer and reversible.
 
-## 6. Recipes
+## 6. What you can realistically build
+
+| Class | Examples | Feasibility / constraints |
+|---|---|---|
+| Shell/CLI daemons | sync agents, exporters, MQTT/HTTP servers, cron-like jobs started from the boot hook | High; BusyBox ash or any static binary |
+| QML/Qt interfaces | standalone `qmlscene` pages, patched native menu, remote view through the VNC platform plugin | High for UI; software rendering caps animation and complexity |
+| Audio/signal processing | 2–8-channel capture at up to 192 kHz, FFT, tuner, VAD, wake word, local STT | Medium; CPU-bound, use the Debian chroot for NumPy, keep models small |
+| Voice assistant | community firmware runs 小智AI; SenseVoice-class recognition reported | Medium/low on stock userland; needs streaming or host/phone offload |
+| Media playback / sharing | FLAC player, read-only FTP/HTTP sharing, A2DP speaker | Proven by the `sougou_e1` project |
+| Network services | Wi-Fi hotspot (AP mode), P2P group, adb-over-Wi-Fi, HTTP APIs | Capable; AP/P2P not exercised here; `iptables` is installed if segmentation is needed |
+| Bluetooth roles | A2DP sink/source, HFP/SCO calls, SPP serial link to a PC | Possible with the installed BlueZ tools; upstream verified media, call-quality issues remain |
+| System utilities | backups, updater, SARADC sensor readout, logging, status dashboard | High; root is available |
+| Desktop-class workloads | browser, office suite, model training, video | No: 512 MB RAM, no 3D GPU, no camera, modest CPU |
+| Replacement OS images | Armbian port (early), LineageOS 15.1 demo, custom Buildroot firmware | Possible but carries flashing risk; see §8 |
+
+Standing constraints behind those ratings:
+
+- **Suspend** freezes every process; work must tolerate it, use RTC wakes, or
+  replace the stock UI that triggers it (§1.4).
+- **Power and heat**: battery gating matters for long jobs; three thermal zones
+  run warm under load and there is no fan.
+- **Memory and storage**: 502 MB with no swap; ~25 GB free on `/mnt/sdcard`;
+  ext2 filesystems without journaling.
+- **Old kernel/libc**: Linux 4.4 and glibc 2.26; prefer static binaries and
+  avoid syscalls newer than the kernel.
+- **No GPU, no camera, no wired NIC**; USB gadget functions beyond MTP+ADB are
+  not wired up by the vendor script.
+- **Root is both the enabler and the risk**: a bad mount/kill can wedge the
+  recorder pipeline.
+
+## 7. Development and debugging loop
+
+- **Build:** Go with `GOOS=linux GOARCH=arm64 CGO_ENABLED=0` (no toolchain
+  setup); Rust with the musl target; C/C++ with `-static`. Verify with `file`
+  or `go version -m`, and check dynamic dependencies on the pen with
+  `/lib/ld-linux-aarch64.so.1 --list <binary>`.
+- **Deploy:** push to `/userdata/e1apps`, `chmod 755`, launch detached with
+  `setsid`, log under the same directory; persist via the boot hook (§3).
+- **Observe:** `strace` exists on the pen; `syslogd`/`klogd` collect kernel
+  messages; there is no `logcat` (not Android) and no on-device debugger.
+  Serve diagnostics over HTTP and reach them with `adb forward`, or expose the
+  UI through the Qt VNC plugin (`libqvnc`). `/dev/fb0` is 32-bpp RGB and can be
+  dumped for screenshots when needed.
+- **Test:** upstream unit tests plus `E1WIFI_*` hooks cover uploads offline;
+  e1ctl’s fake-adb fixtures cover sync; then run a small on-device smoke test
+  before relying on persistence.
+- **Back up first:** copy `/usr/bin/SogouE1` and anything you replace under
+  `/oem`; the community method for a full backup is `dd` of each eMMC partition
+  to `/mnt/sdcard` followed by `adb pull`.
+
+## 8. Alternative firmware and community projects (external)
+
+Beyond running apps inside the stock system, several late-2026 efforts replace
+or heavily patch the firmware:
+
+| Project | Status (retrieved 2026-11-30) |
+|---|---|
+| [Hermes-Language/Armbian_E1](https://github.com/Hermes-Language/Armbian_E1) | Armbian build repository; its README says ALSA setup export and device-tree extraction are done, so the port is still early |
+| 大弦嘈嘈 custom Buildroot firmware ([demo](https://www.bilibili.com/video/BV1UHWJ6AEbz)) | Material You-style recorder UI, LVGL, 小智AI voice assistant, auto-shutdown/lock-screen covers; v1.1 adds wireless transfer and remote recording; distributed via videos/resource stations rather than a stable public repo |
+| LineageOS 15.1 / Android 8.1 ([demo](https://www.bilibili.com/video/BV1Uc1szmEM7)) | Reported booting on RK3308 with music playback and FM radio despite no GPU; no repository identified |
+| Local transcription efforts | SenseVoice integration reported; a separate RSA-1024 private protocol reverse is described but not open-sourced ([write-up](https://misaka10013.cn/p/2280609992.html)) |
+
+Flashing notes:
+
+- The host already has `rkdeveloptool` (Arch `rkdeveloptool-git`); it currently
+  finds no RockUSB device because the pen is booted normally. Reaching
+  loader/maskrom mode on the E1 is **unverified** here.
+- Community reports warn that writing a custom partition table can leave the
+  device stuck at the logo, and that the interesting vendor assets live in
+  `/oem`, while `/userdata` holds little ([WhyCan thread](https://whycan.com/t_12087_5.html)).
+- The overview article summarising these projects is
+  [什么值得买](https://post.smzdm.com/p/am9on46v/).
+
+## 9. Recipes
 
 **Static Go CLI/daemon (verified).**
 
@@ -289,7 +412,7 @@ Re-check that line after any `e1ctl programs install hook`.
 §4; the rootfs archive and any third-party packages are not in the mod repo and
 must be fetched by the user.
 
-## 7. Options for e1ctl (not committed)
+## 10. Options for e1ctl (not committed)
 
 | Option | What it adds | Cost |
 |---|---|---|
@@ -304,15 +427,20 @@ device writes confined to `/userdata` unless the user explicitly opts into
 `/oem` or a chroot, and secrets stay out of command lines and logs
 (`README.md:269-270`).
 
-## 8. Sources
+## 11. Sources
 
 Live probe of this unit, 2026-11-30 (adb serial `f56cd1a494a94f47`):
 `/etc/os-release`, `/proc/version`, `/proc/cpuinfo`, `/proc/mounts`, `df`,
 `/proc/1/cmdline`, `/etc/inittab`, `/etc/init.d/rcS`, `/etc/init.d/S98_lunch_init`,
 `/usr/bin/SogouLunch.sh`, `/usr/bin/SogouLunchProbe.sh`,
 `/etc/input-event-daemon.conf`, `/proc/$(pidof adbd)/environ`, `ps w`,
-`sha256sum /usr/bin/SogouE1`, and the static-binary/HTTP-forward tests in §2.
-Everything in the tables above comes from those commands unless marked external.
+`sha256sum /usr/bin/SogouE1`, `/proc/bus/input/devices`, `/proc/asound/cards`,
+`aplay -l`/`arecord -l`, `arecord --dump-hw-params`, `iw dev`/`iw phy`,
+`hciconfig`, `/sys/class/rfkill`, `/sys/bus/iio`, `/sys/class/thermal`,
+cpufreq sysfs, `/proc/partitions`, `/dev/dri`, `fbset`,
+`/etc/init.d/S50usbdevice`, `/oem/.usb_config`, `lsmod`, and the
+static-binary/HTTP-forward tests in §2. Everything in the tables above comes
+from those commands unless marked external.
 
 This repository: `README.md` (§1 device facts), `internal/e1/detect.go`
 (probe), `internal/e1/programs.go:28-36,196-306,381-405` (destinations,
@@ -336,5 +464,10 @@ External projects:
   [改造（下）](https://www.eet-china.com/mp/a542733.html) (2026-11-29): the
   Debian 12 arm64 chroot overview, native menu fusion, FTP, TWS and the exact
   stock `SogouE1` hash.
+- Community firmware survey (2026-11-29/30, status in §8):
+  [什么值得买 overview](https://post.smzdm.com/p/am9on46v/),
+  [Hermes-Language/Armbian_E1](https://github.com/Hermes-Language/Armbian_E1),
+  [WhyCan discussion](https://whycan.com/t_12087_5.html),
+  [misaka write-up](https://misaka10013.cn/p/2280609992.html).
 - Android adb docs for `adb connect`/`adb forward`:
   [developer.android.com/tools/adb](https://developer.android.com/tools/adb).
