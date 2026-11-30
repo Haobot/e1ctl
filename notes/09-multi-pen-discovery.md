@@ -517,6 +517,20 @@ Top risks, in order:
   bugs found and fixed during that run: `browse` closed the zeroconf entry
   channel while its mainloop was still sending (panic), and an mDNS
   advertisement cleared a connected pen's reachability.
+- **P3 — implemented** (`f090e58`): `Api.js` gains `pensPath`/`penPath`/
+  `penConnectPath`/`parsePens`; `Model.js` gains `penTransportKey`,
+  `reachablePens`, `selectPen`, `jobsForDevice`, `aggregateState`, an
+  `unreachable` attention reason, and `stateOf` accepts the selected pen. The
+  bar fetches `/v1/pens` in the same refresh, keeps a per-pen status cache,
+  filters jobs by the selected pen, posts the selection on sync, exposes
+  `pens`/`selectedSerial` over IPC and accepts `select(serial)`. The panel shows
+  a pill selector when more than one pen is known, prefixes the header with the
+  pen name, disables **Sync** for an unreachable selection, and keeps the old
+  behaviour when the registry is empty. `manifest.json` adds
+  `showDeviceSelector`; i18n and the fixture server/tests cover the new paths.
+  `node --test` (32 tests), `qmlformat`/`qmllint` on `Panel.qml` and
+  `omarchy plugin validate` pass; `BarWidget.qml` keeps its documented
+  `qmllint` false positive on the `BarWidget` root type.
 
 ## 13. Sources
 
