@@ -10,7 +10,7 @@ follows from it is [08-discovery-design.md](08-discovery-design.md).
 
 | Capability | Status |
 |---|---|
-| Wi-Fi | mac80211 station (`wlan0`, plus `p2p0`), `wpa_supplicant`/`dhcpcd`; currently `INACTIVE` because no network is configured |
+| Wi-Fi | mac80211 station (`wlan0`, plus `p2p0`), `wpa_supplicant`/`dhcpcd`; associated 2026-11-30 to `HUAWEI-10P8UN` at `192.168.3.228` |
 | Zeroconf userspace | **none**: no `avahi-daemon`, `mdnsd`, `nsd`; BusyBox only ships plain `nslookup` |
 | `dnsmasq` | version 2.78 installed, compile-time options contain **no mDNS** (`dnsmasq --help` has no `--mdns`) |
 | Toolchain/interpreter | no compiler or Python in the stock rootfs; cross-compile or use the Debian chroot (note 05 §4) |
@@ -86,8 +86,9 @@ or Python `zeroconf` inside the Debian chroot (note 05 §4). The client browses
 - mDNS addresses: IPv4 `224.0.0.251:5353`, IPv6 `ff02::fb:5353`; bind to the
   WLAN interface, use `SO_REUSEADDR`, handle both address families if needed.
 - mDNS does not cross subnets/VLANs without a reflector (Avahi can reflect).
-- No live LAN test yet: the pen has no Wi-Fi association, so all of the above is
-  capability analysis plus library behaviour, not an end-to-end measurement.
+- The pen was associated to a LAN on 2026-11-30, and a throwaway program
+  verified `RegisterProxy` + `Browse` on that LAN (note 08 §9); the e1ctl
+  discovery feature itself is still unimplemented.
 
 ## 6. Alternatives
 

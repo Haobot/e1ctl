@@ -3,9 +3,9 @@
 Design proposal built on [07-zeroconf-discovery.md](07-zeroconf-discovery.md).
 It turns note 07's direction A into a concrete plan for `e1ctl` plus a new
 `examples/e1-discovery` client, and defers direction B (the pen advertising
-itself) to §5. Nothing here is implemented. The pen still has no Wi-Fi
-association, so the network behaviour below is design plus library analysis,
-not an end-to-end measurement (note 07 §1, §5).
+itself) to §5. Nothing here is implemented. The pen was associated to a LAN
+during the review, so the library behaviour below was verified on this LAN
+(§9), but the e1ctl discovery feature is not implemented.
 
 ## 1. Goal and non-goals
 
@@ -533,7 +533,8 @@ the pen's IP for `adb connect <ip>:5555` (note 03 §5). It needs:
 - `discover-arm64 advertise` running from the boot hook
   (`/userdata/cfg/rockchip_test/auto_reboot.sh`, note 05 §3), publishing
   `serial=<device serial>`, `model=E1`, `adb=5555`;
-- `adb tcpip 5555` enabled on the pen (verified supported, note 05 §3);
+- adbd listening on TCP 5555 (the stock `tcpip:` service is a stub; use the
+  functionfs workaround in note 03 §5);
 - `e1ctl discover --service _e1pen._tcp` to print candidate addresses.
 
 This is more device work for less benefit while USB remains the default, so it
@@ -610,8 +611,10 @@ A review of the first draft found the following, now reflected above.
 
 Verified while reviewing (throwaway program, 2026-11-30): `RegisterProxy` +
 `Browse` works on this LAN; a minimal arm64 binary is about 3.4 MB; resolver
-reuse fails as described. systemd-resolved mDNS is disabled on the review
-host, so responder coexistence remains untested.
+reuse fails as described. The pen was associated to `HUAWEI-10P8UN` and
+adb-over-TCP 5555 was made to work with the functionfs workaround (note 03 §5).
+systemd-resolved mDNS is disabled on the review host, so responder
+coexistence remains untested.
 
 ## 10. Sources
 

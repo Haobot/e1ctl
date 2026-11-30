@@ -17,6 +17,7 @@ E1.
 |---|---|
 | The E1 has Wi-Fi (and Bluetooth); it joins an existing network as a station | launch specs ([天极网](https://wap.yesky.com/dh/356/720549356.shtml), [IT之家](https://m.ithome.com/html/474964.htm)) |
 | The network is configured on the pen; there is no host API to add or change a network | repo + yinloo |
+| Verified 2026-11-30: associated to `HUAWEI-10P8UN` at `192.168.3.228` (2.4 GHz); adb over TCP 5555 works with the functionfs workaround in §5 | live probe |
 | `e1ctl` observes it with `wpa_cli status`, parsing `ssid=`/`bssid=` | `internal/e1/detect.go:25-26`, `internal/e1/detect.go:171-172` |
 | The pen suspends to RAM a few minutes after the screen goes dark; background helpers freeze | `README.md:56-57`; yinloo known limits |
 | The uploader notices wake-up by comparing wall clock and monotonic clock | upstream `pen/e1wifi/main.go` (main loop, “woke up”) |
@@ -131,16 +132,26 @@ local store to avoid downloading what USB already copied.
    `meta.json` maps almost 1:1 onto `e1.Recording`; the local mp3 name can be
    derived with the same rule as `internal/e1/pull.go:48-58`. The existing sync
    rules (first sight, min duration, `.part`, time uncertainty) apply.
-3. **Use adb over Wi-Fi.** Android’s adbd supports `adb tcpip 5555` once over
-   USB and then `adb connect <ip>:5555`; every existing `e1ctl` command would
-   work unchanged over the LAN ([ADB over Wi-Fi](https://developer.android.com/tools/adb#connect-over-network)).
-   The E1 is not Android — it is a Rockchip Buildroot system that runs adbd —
-   so this was **unverified** for a while. A live probe on 2026-11-30 showed
-   `adb tcpip 5555` is honoured (adbd restarts in TCP mode and drops USB until
-   `adb usb`); the actual Wi-Fi connect was still not tested because the pen
-   had no association. See note 05 §3. The channel is unencrypted and exposes
-   adbd to the network; enable it only on a trusted LAN and turn it off
-   afterwards.
+3. **Use adb over Wi-Fi.** Verified 2026-11-30 with the pen associated at
+   `192.168.3.228`:
+
+   - The stock adbd is Android Tools 4.2.2 from Buildroot 2018.02. Its
+     `tcpip:` service prints `restarting in TCP mode port: 5555` but the
+     binary contains no `service.adb.tcp.port`/property code, so
+     `adb tcpip 5555` does not open a listener and `adb connect` is refused.
+   - Workaround: unmount the adb functionfs mount and restart adbd. With
+     `/dev/usb-ffs/adb/ep0` absent, adbd falls back to its default TCP port
+     5555. The pen carries `/userdata/adb-tcp.sh` (`start`/`stop`/`status`):
+     ```sh
+     adb connect 192.168.3.228:5555
+     e1ctl detect --json          # serial 192.168.3.228:5555
+     ```
+     `stop` remounts functionfs and runs `S50usbdevice start` to restore USB.
+   - The channel is unencrypted and adbd runs as root with no RSA
+     authorization; enable it only on a trusted LAN and turn it off
+     afterwards. It is not persistent across reboot.
+
+   See note 05 §3.
 4. **No push channel.** The pen cannot notify the host directly; the host polls
    OSS (or adds OSS event notifications/Function Compute, which is a larger
    design).

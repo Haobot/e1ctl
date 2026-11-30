@@ -206,11 +206,13 @@ Gotchas:
   P2P modes (§1.3) and `hostapd`/`dnsmasq` are installed, but a hotspot was not
   started here. `softapServer` is a station-side helper (it drives `wpa_cli`
   connect), not an access point.
-- `adb tcpip 5555` **is supported**: it prints `restarting in TCP mode port:
-  5555` and drops the USB transport; `adb usb` brings it back after a few
-  seconds. An actual `adb connect <ip>:5555` was not tested because the pen had
-  no Wi-Fi association. Treat adb-over-LAN as unencrypted and trusted-LAN-only.
-  This updates the “unverified” claim in `03-wifi-capabilities.md:130-140`.
+- `adb tcpip 5555` is **not functional** on this adbd: it prints the message
+  but never listens on 5555 (the binary has no `service.adb.tcp.port` code).
+  The working method, verified 2026-11-30 with the pen at `192.168.3.228`, is
+  to unmount `/dev/usb-ffs/adb` and restart adbd, which then listens on TCP
+  5555; `/userdata/adb-tcp.sh` on the pen does start/stop/status. Treat
+  adb-over-LAN as unencrypted, root, and trusted-LAN-only; it is not persistent
+  across reboot. See note 03 §5.
 - Root is powerful: a bad `killall`/mount can wedge the UI or the recording
   pipeline. Prefer starting/stopping only your own pids, and keep a backup of
   any vendor file you replace.
