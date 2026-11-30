@@ -45,6 +45,15 @@ STATUS = {
     "lastSync": "2026-11-29T09:00:00Z",
 }
 
+PENS = [
+    {"serial": "1-8", "sn": "E1SN0001", "name": "desk", "model": "RK3308 E1",
+     "transport": "usb", "addr": "1-8", "reachable": True,
+     "lastSeen": "2026-11-29T10:00:00Z"},
+    {"serial": "192.0.2.10:5555", "sn": "E1SN0002", "name": "couch", "model": "RK3308 E1",
+     "transport": "network", "addr": "192.0.2.10:5555", "reachable": False,
+     "lastSeen": "2026-11-29T09:50:00Z"},
+]
+
 RECORDINGS = [
     {
         "recordId": 12,
@@ -137,6 +146,10 @@ def make_handler(scenario):
                 self._send(200, PROGRAMS)
             elif path == "/v1/jobs":
                 self._send(200, JOBS)
+            elif path == "/v1/pens":
+                self._send(200, PENS)
+            elif path.startswith("/v1/pens/"):
+                self._send(200, PENS[0])
             elif path.startswith("/v1/jobs/"):
                 self._send(200, JOBS[0])
             elif path == "/v1/events":
@@ -151,6 +164,8 @@ def make_handler(scenario):
                 self.rfile.read(length)
             if path == "/v1/sync":
                 self._send(202, {"job": "sync-1", "state": "running"})
+            elif path.startswith("/v1/pens/") and path.endswith("/connect"):
+                self._send(200, {"result": "connected"})
             elif path.startswith("/v1/programs/"):
                 self._send(200, {"result": "ok"})
             else:

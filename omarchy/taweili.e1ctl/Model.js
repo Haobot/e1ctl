@@ -17,6 +17,14 @@ var STATE_ATTENTION = "attention"
 
 var LOW_FREE_BYTES = 1000 * 1000 * 1000 // 1 GB, the design's attention threshold
 
+var TRANSPORT_USB = "usb"
+var TRANSPORT_NETWORK = "network"
+
+// Worse states rank higher, so the bar can show the worst pen.
+var STATE_SEVERITY = {
+  starting: 0, offline: 1, "no-device": 2, ready: 3, syncing: 4, attention: 5
+}
+
 function isObject(value) {
   return !!value && typeof value === "object"
 }
@@ -64,8 +72,9 @@ function programsOf(status) {
 }
 
 // Why the bar should look worried: an estimated/unknown clock, an outdated
-// pen-side program, under 1 GB free, or the most recent job having failed.
-function attentionReasons(status, lastJob) {
+// pen-side program, under 1 GB free, the most recent job having failed, or a
+// selected pen that dropped off.
+function attentionReasons(status, lastJob, selectedPen) {
   var reasons = []
   var dev = deviceOf(status)
   if (dev && (dev.clock === "estimated" || dev.clock === "unknown")) reasons.push("clock")
@@ -77,18 +86,81 @@ function attentionReasons(status, lastJob) {
   if (dev && typeof dev.freeBytes === "number" && dev.freeBytes < LOW_FREE_BYTES)
     reasons.push("freeSpace")
   if (lastJob && jobState(lastJob) === "failed") reasons.push("lastJobFailed")
+  if (selectedPen && selectedPen.reachable === false) reasons.push("unreachable")
   return reasons
+}
+
+// ------------------------------------------------------------- multi-pen
+// The registry's transport, as an i18n key.
+function penTransportKey(pen) {
+  var t = String(pen && pen.transport || "")
+  if (t === TRANSPORT_USB) return "pen.transport.usb"
+  if (t === TRANSPORT_NETWORK) return "pen.transport.network"
+  return "pen.transport.unknown"
+}
+
+function reachablePens(pens) {
+  var list = Array.isArray(pens) ? pens : []
+  var out = []
+  for (var i = 0; i < list.length; i++)
+    if (list[i] && list[i].reachable) out.push(list[i])
+  return out
+}
+
+// The preferred pen when it is reachable, else the first reachable pen, else
+// null. `preferred` may be a serial or an SN.
+function selectPen(pens, preferred) {
+  var list = Array.isArray(pens) ? pens : []
+  var want = String(preferred === undefined || preferred === null ? "" : preferred).trim()
+  var reachable = reachablePens(list)
+  if (want !== "") {
+    for (var i = 0; i < reachable.length; i++)
+      if (reachable[i].serial === want || reachable[i].sn === want) return reachable[i]
+  }
+  return reachable.length > 0 ? reachable[0] : null
+}
+
+// `/v1/jobs` carries each job's pen serial; keep only the selected pen's jobs
+// so another pen's sync does not spin this pen's bar.
+function jobsForDevice(jobs, serial) {
+  var list = Array.isArray(jobs) ? jobs : []
+  var want = String(serial === undefined || serial === null ? "" : serial)
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    var job = list[i]
+    if (!isObject(job)) continue
+    var device = String(job.device || "")
+    if (want === "" || device === want) out.push(job)
+  }
+  return out
+}
+
+// The worst state across pens, for the bar glyph.
+function aggregateState(states) {
+  var list = Array.isArray(states) ? states : []
+  var worst = ""
+  var worstRank = -1
+  for (var i = 0; i < list.length; i++) {
+    var state = String(list[i] || "")
+    var rank = STATE_SEVERITY[state]
+    if (rank === undefined) continue
+    if (rank > worstRank) {
+      worst = state
+      worstRank = rank
+    }
+  }
+  return worst
 }
 
 // transport is the result of the status fetch: "starting", "offline"
 // (connection refused/timeout), "no-device" (HTTP 502) or "ok".
-function stateOf(status, jobs, transport) {
+function stateOf(status, jobs, transport, selectedPen) {
   var t = String(transport || "starting")
   if (t === "starting") return STATE_STARTING
   if (t === "offline") return STATE_OFFLINE
   if (t === "no-device" || !isObject(status)) return STATE_NO_DEVICE
   if (runningJob(jobs)) return STATE_SYNCING
-  if (attentionReasons(status, lastJobOf(jobs)).length > 0) return STATE_ATTENTION
+  if (attentionReasons(status, lastJobOf(jobs), selectedPen).length > 0) return STATE_ATTENTION
   return STATE_READY
 }
 
@@ -422,6 +494,8 @@ if (typeof module !== "undefined") {
     STATE_SYNCING: STATE_SYNCING,
     STATE_ATTENTION: STATE_ATTENTION,
     LOW_FREE_BYTES: LOW_FREE_BYTES,
+    TRANSPORT_USB: TRANSPORT_USB,
+    TRANSPORT_NETWORK: TRANSPORT_NETWORK,
     isObject: isObject,
     jobState: jobState,
     isRunningJob: isRunningJob,
@@ -431,6 +505,11 @@ if (typeof module !== "undefined") {
     programsOf: programsOf,
     attentionReasons: attentionReasons,
     stateOf: stateOf,
+    penTransportKey: penTransportKey,
+    reachablePens: reachablePens,
+    selectPen: selectPen,
+    jobsForDevice: jobsForDevice,
+    aggregateState: aggregateState,
     formatDuration: formatDuration,
     formatBytes: formatBytes,
     parseDate: parseDate,

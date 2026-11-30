@@ -47,6 +47,9 @@ test("paths carry a validated device serial", () => {
     "/v1/recordings?device=1-8&since=2026-11-01T00%3A00%3A00Z&limit=50")
   assert.equal(Api.programsPath(SETTINGS), "/v1/programs")
   assert.equal(Api.jobPath(SETTINGS, "sync-1"), "/v1/jobs/sync-1")
+  assert.equal(Api.pensPath(SETTINGS), "/v1/pens")
+  assert.equal(Api.penPath(SETTINGS, "192.0.2.10:5555"), "/v1/pens/192.0.2.10%3A5555")
+  assert.equal(Api.penConnectPath(SETTINGS, "SN1"), "/v1/pens/SN1/connect")
 })
 
 test("splitResponse separates the body from the trailing status code", () => {
@@ -69,6 +72,26 @@ test("parseError reads e1ctl's error envelope", () => {
   assert.equal(Api.parseError('{"error":"no pen"}'), "no pen")
   assert.equal(Api.parseError("{}"), "")
   assert.equal(Api.parseError("garbage"), "")
+})
+
+test("parsePens tolerates malformed bodies and coerces fields", () => {
+  const body = JSON.stringify([
+    { serial: "192.0.2.10:5555", sn: "SN1", name: "pen-1", model: "E1",
+      transport: "network", addr: "192.0.2.10:5555", reachable: true, lastSeen: "2026-11-30T10:00:00Z" },
+    { serial: "usb-1", reachable: "yes" },
+    null,
+    "junk",
+  ])
+  const pens = Api.parsePens(body)
+  assert.equal(pens.length, 2)
+  assert.equal(pens[0].sn, "SN1")
+  assert.equal(pens[0].transport, "network")
+  assert.equal(pens[0].reachable, true)
+  assert.equal(pens[1].name, "usb-1")
+  assert.equal(pens[1].reachable, true)
+  assert.deepEqual(Api.parsePens("not json"), [])
+  assert.deepEqual(Api.parsePens("{}"), [])
+  assert.deepEqual(Api.parsePens(undefined), [])
 })
 
 test("parseEventLine accepts data lines and ignores keepalives", () => {

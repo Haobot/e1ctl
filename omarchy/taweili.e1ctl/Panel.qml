@@ -56,9 +56,18 @@ Panel {
 
   readonly property string server: setting("server", "http://127.0.0.1:8787")
   readonly property string deviceSerial: setting("device", "")
-  readonly property var apiSettings: ({ server: server, device: deviceSerial })
+  // Mirrored from the bar widget: the registry and the pen the panel follows.
+  property var pens: []
+  property string selectedSerial: ""
+  readonly property var selectedPen: Model.selectPen(panel.pens, panel.selectedSerial)
+  // With no registry (pen discovery off) the panel keeps its old behaviour.
+  readonly property bool selectedReachable: panel.pens.length === 0
+    || !!(panel.selectedPen && panel.selectedPen.reachable)
+  readonly property string activeSerial: panel.selectedSerial || panel.deviceSerial
+  readonly property var apiSettings: ({ server: server, device: activeSerial })
   readonly property bool notifyOnSync: setting("notifyOnSync", true)
   readonly property string iconGlyph: setting("icon", "󰧔")
+  readonly property bool showDeviceSelector: setting("showDeviceSelector", true)
 
   readonly property color foreground: panel.bar ? panel.bar.barForeground : Commons.Color.foreground
   readonly property color urgent: panel.bar ? panel.bar.urgent : Commons.Color.urgent
@@ -67,11 +76,14 @@ Panel {
 
   // ------------------------------------------------------------ derived data
   readonly property string deviceTitle: {
+    var pen = panel.selectedPen
+    var prefix = panel.pens.length > 1 && pen
+      ? Model.oneLine(pen.name || pen.serial, 40) + " · " : ""
     var dev = Model.deviceOf(panel.status)
-    if (dev) return strings.t("panel.deviceName")
+    if (dev) return prefix + strings.t("panel.deviceName")
     if (panel.transport === "offline") return strings.t("panel.offline.title")
     if (panel.transport === "no-device") return strings.t("panel.noDevice.title")
-    return strings.t("panel.title")
+    return prefix + strings.t("panel.title")
   }
 
   readonly property string deviceSubtitle: {
@@ -233,6 +245,36 @@ Panel {
     panel.jobs = jobs
   }
 
+  // The bar widget owns the registry; mirror it and follow a change of pen.
+  function applyPens(pens, selectedSerial) {
+    var prev = panel.selectedSerial
+    panel.pens = Array.isArray(pens) ? pens : []
+    panel.selectedSerial = String(selectedSerial || "")
+    if (panel.selectedSerial === prev) return
+    panel.status = null
+    panel.recordings = []
+    panel.programs = null
+    panel.selectedId = ""
+    panel.progress = null
+    panel.recordingsLoaded = false
+    panel.programsLoaded = false
+    if (panel.selectedSerial !== "") {
+      panel.fetchRecordings()
+      panel.fetchPrograms()
+    }
+  }
+
+  function selectPen(serial) {
+    var s = String(serial === undefined || serial === null ? "" : serial)
+    if (s === panel.selectedSerial) return
+    if (panel.hostWidget && panel.hostWidget.select) {
+      panel.hostWidget.select(s)
+      return
+    }
+    panel.selectedSerial = s
+    panel.applyPens(panel.pens, panel.selectedSerial)
+  }
+
   function applyProgress(value) {
     panel.progress = value
   }
@@ -328,6 +370,7 @@ Panel {
   // ------------------------------------------------------------------ sync
   function startSync() {
     if (panel.actionBusy) return
+    if (!panel.selectedReachable) return
     panel.noticeText = ""
     panel.errorText = ""
     if (panel.hostWidget && panel.hostWidget.startSync)
@@ -535,7 +578,8 @@ Panel {
               PanelActionButton {
                 Layout.alignment: Qt.AlignVCenter
                 iconText: "⟳"
-                tooltipText: strings.t("panel.sync.now")
+                tooltipText: panel.selectedReachable ? strings.t("panel.sync.now") : strings.t("pen.unreachable")
+                enabled: panel.selectedReachable
                 foreground: panel.foreground
                 fontFamily: panel.fontFamily
                 onClicked: panel.startSync()
@@ -548,6 +592,27 @@ Panel {
                 foreground: panel.foreground
                 fontFamily: panel.fontFamily
                 onClicked: panel.toggleAdvanced()
+              }
+            }
+          }
+
+          // ------------------------------------------------ pen selector
+          Flow {
+            width: content.width
+            visible: panel.showDeviceSelector && panel.pens.length > 1
+            spacing: Style.space(6)
+            Repeater {
+              model: panel.pens
+              delegate: Button {
+                text: Model.oneLine(modelData.name || modelData.serial, 24)
+                  + " · " + strings.t(Model.penTransportKey(modelData))
+                  + (modelData.reachable ? "" : " · " + strings.t("pen.unreachable"))
+                selected: modelData.serial === panel.selectedSerial
+                enabled: modelData.reachable
+                foreground: panel.foreground
+                fontFamily: panel.fontFamily
+                tooltipText: modelData.reachable ? "" : strings.t("pen.unreachable")
+                onClicked: panel.selectPen(modelData.serial)
               }
             }
           }
@@ -775,6 +840,7 @@ Panel {
                 Button {
                   width: parent.width
                   text: strings.t("panel.sync.now")
+                  enabled: panel.selectedReachable
                   foreground: panel.foreground
                   fontFamily: panel.fontFamily
                   active: panel.progress !== null

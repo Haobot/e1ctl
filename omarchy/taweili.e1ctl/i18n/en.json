@@ -15,6 +15,16 @@
   "reason.programs": "A pen program is outdated",
   "reason.freeSpace": "Less than 1 GB free on the pen",
   "reason.lastJobFailed": "The last sync failed",
+  "reason.unreachable": "The selected pen is unreachable",
+
+  "pen.selector": "Pens",
+  "pen.transport.usb": "USB",
+  "pen.transport.network": "network",
+  "pen.transport.unknown": "unknown",
+  "pen.reachable": "reachable",
+  "pen.unreachable": "unreachable",
+  "pen.count": "pens",
+  "pen.connect": "Connect",
 
   "panel.title": "E1 Recorder",
   "panel.deviceName": "Sogou E1 Recorder",

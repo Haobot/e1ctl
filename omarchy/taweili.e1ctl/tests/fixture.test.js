@@ -5,6 +5,7 @@ const assert = require("node:assert/strict")
 const { spawn } = require("node:child_process")
 const path = require("node:path")
 const Api = require("../Api.js")
+const Model = require("../Model.js")
 
 const SERVER = path.join(__dirname, "fixture-server.py")
 
@@ -70,6 +71,16 @@ test("fixture server: status, recordings, programs and jobs", async (t) => {
 
   const jobs = await runCurl(Api.get(settings, Api.jobsPath(settings), 6))
   assert.equal(Api.splitResponse(jobs.out).code, 200)
+
+  const pens = await runCurl(Api.get(settings, Api.pensPath(settings), 6))
+  const pensResp = Api.splitResponse(pens.out)
+  assert.equal(pensResp.code, 200)
+  const pensValue = Api.parsePens(pensResp.body)
+  assert.equal(pensValue.length, 2)
+  assert.equal(pensValue[1].transport, "network")
+  assert.equal(pensValue[1].reachable, false)
+  // The unreachable network pen is skipped; the USB pen is selected.
+  assert.equal(Model.selectPen(pensValue, "").serial, "1-8")
 
   const sync = await runCurl(Api.post(settings, Api.syncPath(settings), { min_duration_sec: 10 }, 10))
   const syncResp = Api.splitResponse(sync.out)

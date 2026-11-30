@@ -142,6 +142,49 @@ test("validateSerial accepts adb serials and rejects everything else", () => {
   assert.equal(Model.validateSerial("../../etc"), false)
 })
 
+test("penTransportKey, reachablePens and selectPen", () => {
+  const pens = [
+    { serial: "a", sn: "SN1", name: "pen-a", transport: "network", reachable: true },
+    { serial: "b", sn: "SN2", name: "pen-b", transport: "usb", reachable: false },
+    { serial: "c", sn: "SN3", name: "pen-c", transport: "network", reachable: true },
+  ]
+  assert.equal(Model.penTransportKey(pens[0]), "pen.transport.network")
+  assert.equal(Model.penTransportKey(pens[1]), "pen.transport.usb")
+  assert.equal(Model.penTransportKey({}), "pen.transport.unknown")
+  assert.deepEqual(Model.reachablePens(pens).map((p) => p.serial), ["a", "c"])
+  assert.equal(Model.selectPen(pens, "SN3").serial, "c")
+  assert.equal(Model.selectPen(pens, "SN2").serial, "a") // preferred unreachable
+  assert.equal(Model.selectPen(pens, "").serial, "a")
+  assert.equal(Model.selectPen(pens, "nope").serial, "a")
+  assert.equal(Model.selectPen([{ serial: "x", reachable: false }], ""), null)
+})
+
+test("jobsForDevice keeps only the selected pen's jobs", () => {
+  const jobs = [
+    { ID: "1", device: "a", State: "done" },
+    { ID: "2", device: "b", State: "running" },
+    { ID: "3", device: "a", State: "done" },
+    { ID: "4", State: "done" },
+  ]
+  assert.deepEqual(Model.jobsForDevice(jobs, "a").map((j) => j.ID), ["1", "3"])
+  assert.equal(Model.jobsForDevice(jobs, "").length, 4)
+  assert.deepEqual(Model.jobsForDevice(null, "a"), [])
+})
+
+test("aggregateState returns the worst state", () => {
+  assert.equal(Model.aggregateState(["ready", "syncing"]), "syncing")
+  assert.equal(Model.aggregateState(["offline", "ready"]), "ready")
+  assert.equal(Model.aggregateState(["attention", "syncing"]), "attention")
+  assert.equal(Model.aggregateState([]), "")
+})
+
+test("an unreachable selected pen is an attention reason", () => {
+  assert.deepEqual(Model.attentionReasons(STATUS_OK, null, { reachable: true }), [])
+  assert.deepEqual(Model.attentionReasons(STATUS_OK, null, { reachable: false }), ["unreachable"])
+  assert.equal(Model.stateOf(STATUS_OK, [], "ok", { reachable: true }), "ready")
+  assert.equal(Model.stateOf(STATUS_OK, [], "ok", { reachable: false }), "attention")
+})
+
 test("batteryText and relativeTime", () => {
   assert.equal(Model.batteryText({ battery: 87 }), "87%")
   assert.equal(Model.batteryText({ battery: null }), "--")

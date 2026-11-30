@@ -14,7 +14,7 @@ never corrupts a copy.
 
 ## Requirements
 
-- `e1ctl` 0.1.0 or newer, installed at `/usr/bin/e1ctl` (`make install`).
+- `e1ctl` 0.2.0 or newer, installed at `/usr/bin/e1ctl` (`make install`).
 - `e1ctl serve` running as a user service (`systemctl --user enable --now e1ctl`).
   Fix the unit’s store path first — see the e1ctl README, the shipped unit’s
   sandbox does not cover `~/.local/share/e1ctl`.
@@ -74,7 +74,8 @@ Read from the widget’s `shell.json` entry, or `omarchy bar set taweili.e1ctl <
 | Key | Default | Meaning |
 |---|---|---|
 | `server` | `http://127.0.0.1:8787` | e1ctl API base URL (loopback only in practice) |
-| `device` | `""` | adb serial; empty = the first E1 e1ctl finds |
+| `device` | `""` | preferred pen (adb serial or SN); empty = the first reachable pen |
+| `showDeviceSelector` | `true` | show the pen selector row when more than one pen is known |
 | `refreshIntervalSec` | `60` | bar refresh (minimum 15) |
 | `minDurationSec` | `10` | sync minimum recording length |
 | `notifyOnSync` | `true` | notification when a sync finishes |
@@ -98,6 +99,25 @@ Read from the widget’s `shell.json` entry, or `omarchy bar set taweili.e1ctl <
   progress uses the `/v1/events` SSE stream.
 - `/v1/jobs` and a store-backed `/v1/recordings/{id}` use capitalised keys
   (`ID`, `State`, …); the panel uses `/v1/recordings` and tolerates both.
+
+## Multiple pens
+
+With `pen.enabled: true` on the host, `e1ctl serve` merges the `_e1pen._tcp`
+advertisements and the pens adb reports over USB into `/v1/pens`. The widget
+fetches that registry on every refresh and:
+
+- selects `device` when it is reachable, else the first reachable pen;
+- prefixes the header with the selected pen's name when more than one is known;
+- shows a pill selector (name · transport) when `showDeviceSelector` is true and
+  more than one pen is known; an unreachable pen is disabled and its **Sync**
+  button is disabled;
+- filters `/v1/jobs` by the selected pen, so another pen's sync does not spin
+  this pen's bar;
+- includes `pens`/`selectedSerial` in the IPC `status()` payload and accepts
+  `select(serial)`.
+
+The registry is host-side; the plugin only reads it. A network pen must be
+reachable over adb (USB or `adb connect`) for its recordings and sync to work.
 
 ## Tests
 

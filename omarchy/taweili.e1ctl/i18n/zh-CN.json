@@ -15,6 +15,16 @@
   "reason.programs": "笔端程序有旧版本",
   "reason.freeSpace": "录音笔剩余空间不足 1 GB",
   "reason.lastJobFailed": "上次同步失败",
+  "reason.unreachable": "选中的录音笔不可达",
+
+  "pen.selector": "录音笔",
+  "pen.transport.usb": "USB",
+  "pen.transport.network": "网络",
+  "pen.transport.unknown": "未知",
+  "pen.reachable": "可达",
+  "pen.unreachable": "不可达",
+  "pen.count": "支录音笔",
+  "pen.connect": "连接",
 
   "panel.title": "E1 录音笔",
   "panel.deviceName": "搜狗 E1 录音笔",

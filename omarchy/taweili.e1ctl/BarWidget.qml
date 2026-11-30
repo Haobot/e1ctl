@@ -28,8 +28,16 @@ BarWidget {
   readonly property string iconGlyph: setting("icon", "󰧔")
   readonly property string audioDir: setting("audioDir", "~/Music/E1录音")
 
+  // Multi-pen registry. `selectedSerial` is the pen every fetch and sync uses;
+  // it defaults to the configured `device` when that pen is reachable.
+  property var pens: []
+  property string selectedSerial: ""
+  property var statusBySerial: ({})
+  readonly property string activeSerial: root.selectedSerial || root.deviceSerial
+  readonly property var selectedPen: Model.selectPen(root.pens, root.selectedSerial)
+
   // What Api.js needs. `device` is validated there before it reaches a URL.
-  readonly property var apiSettings: ({ server: server, device: deviceSerial })
+  readonly property var apiSettings: ({ server: server, device: activeSerial })
 
   // ---------------------------------------------------------------- state
   property string state: Model.STATE_STARTING
@@ -47,7 +55,7 @@ BarWidget {
   readonly property bool panelOpen: panelLoader.item ? panelLoader.item.opened === true : false
 
   function recomputeState() {
-    root.state = Model.stateOf(root.status, root.jobs, root.transport)
+    root.state = Model.stateOf(root.status, root.jobs, root.transport, root.selectedPen)
   }
 
   function applyTransport(nextTransport, message) {
@@ -62,24 +70,49 @@ BarWidget {
   function applyStatus(value) {
     root.transport = "ok"
     root.status = value
+    if (root.selectedSerial !== "") {
+      var cache = {}
+      for (var key in root.statusBySerial) cache[key] = root.statusBySerial[key]
+      cache[root.selectedSerial] = value
+      root.statusBySerial = cache
+    }
     root.recomputeState()
     if (panelLoader.item && panelLoader.item.applyStatus)
       panelLoader.item.applyStatus(value, root.jobs)
   }
 
+  // Keep the selected pen pointing at a reachable pen: the configured serial
+  // when it is reachable, an explicit selection when that is, else the first
+  // reachable pen.
+  function resolveSelection() {
+    var preferred = root.selectedSerial !== "" ? root.selectedSerial : root.deviceSerial
+    var sel = Model.selectPen(root.pens, preferred)
+    var next = sel ? sel.serial : ""
+    if (next === root.selectedSerial) return
+    root.selectedSerial = next
+    root.status = null
+    root.jobs = []
+    root.transport = "starting"
+    root.recomputeState()
+    if (panelLoader.item && panelLoader.item.applyPens)
+      panelLoader.item.applyPens(root.pens, root.selectedSerial)
+    root.refresh()
+  }
+
   // -------------------------------------------------------------- fetching
   function refresh() {
-    if (statusProc.running || jobsProc.running) {
+    if (statusProc.running || jobsProc.running || pensProc.running) {
       root.refreshPending = true
       return
     }
     root.refreshPending = false
     statusProc.running = true
     jobsProc.running = true
+    pensProc.running = true
   }
 
   function maybeRefreshPending() {
-    if (root.refreshPending && !statusProc.running && !jobsProc.running)
+    if (root.refreshPending && !statusProc.running && !jobsProc.running && !pensProc.running)
       Qt.callLater(root.refresh)
   }
 
@@ -132,9 +165,28 @@ BarWidget {
       if (code === 0) {
         var resp = Api.splitResponse(jobsOut.text)
         var value = Api.parseJson(resp.body)
-        if (resp.code === 200 && Array.isArray(value)) root.jobs = Model.clipRows(value, 20)
+        if (resp.code === 200 && Array.isArray(value))
+          root.jobs = Model.clipRows(Model.jobsForDevice(value, root.activeSerial), 20)
       }
       root.recomputeState()
+      root.maybeRefreshPending()
+    }
+  }
+
+  Process {
+    id: pensProc
+    command: Api.get(root.apiSettings, Api.pensPath(root.apiSettings), 6)
+
+    stdout: StdioCollector { id: pensOut; waitForEnd: true }
+
+    onExited: function(code) {
+      if (code === 0) {
+        var resp = Api.splitResponse(pensOut.text)
+        if (resp.code === 200) {
+          root.pens = Api.parsePens(resp.body)
+          root.resolveSelection()
+        }
+      }
       root.maybeRefreshPending()
     }
   }
@@ -147,7 +199,7 @@ BarWidget {
     syncProc.command = Api.post(root.apiSettings, Api.syncPath(root.apiSettings), {
       min_duration_sec: Math.round(Number(minDuration) || 0),
       dry_run: !!dryRun,
-      device: root.deviceSerial
+      device: root.activeSerial
     }, 10)
     syncProc.running = true
   }
@@ -321,6 +373,7 @@ BarWidget {
     if ("anchorItem" in target) target.anchorItem = button
     if ("hostWidget" in target) target.hostWidget = root
     if (target.applyTransport) target.applyTransport(root.transport, root.errorMessage, root.jobs)
+    if (target.applyPens) target.applyPens(root.pens, root.selectedSerial)
   }
 
   function open() {
@@ -368,6 +421,21 @@ BarWidget {
       return root.errorMessage !== "" ? Model.oneLine(root.errorMessage, 500) : strings.t("tooltip.noDevice")
 
     var lines = []
+    if (root.pens.length > 1) {
+      for (var i = 0; i < root.pens.length; i++) {
+        var pen = root.pens[i]
+        var line = Model.oneLine(pen.name || pen.serial, 80)
+          + " · " + strings.t(Model.penTransportKey(pen))
+        var cached = root.statusBySerial[pen.serial]
+        var cachedDevice = cached ? Model.deviceOf(cached) : null
+        if (cachedDevice)
+          line += " · " + Model.batteryText(cachedDevice)
+            + " · " + strings.t(Model.clockLabel(cachedDevice.clock))
+        line += pen.reachable ? " · " + strings.t("pen.reachable") : " · " + strings.t("pen.unreachable")
+        lines.push(line)
+      }
+      lines.push("—")
+    }
     var dev = Model.deviceOf(root.status)
     if (dev) {
       lines.push(strings.t("panel.deviceName"))
@@ -385,7 +453,7 @@ BarWidget {
     if (root.status && root.status.lastSync)
       lines.push(strings.t("tooltip.lastSync") + ": " + Model.relativeTime(root.status.lastSync))
 
-    var reasons = Model.attentionReasons(root.status, Model.lastJobOf(root.jobs))
+    var reasons = Model.attentionReasons(root.status, Model.lastJobOf(root.jobs), root.selectedPen)
     if (reasons.length > 0) {
       lines.push(strings.t("tooltip.reasons") + ":")
       for (var i = 0; i < reasons.length; i++)
@@ -431,6 +499,19 @@ BarWidget {
     function close(): void { root.close() }
     function toggle(): void { root.togglePanel() }
     function sync(): void { root.startSync(root.minDurationSec, false) }
+    function select(serial): void {
+      var s = String(serial === undefined || serial === null ? "" : serial)
+      if (!Model.validateSerial(s)) return
+      if (s === root.selectedSerial) return
+      root.selectedSerial = s
+      root.status = null
+      root.jobs = []
+      root.transport = "starting"
+      root.recomputeState()
+      if (panelLoader.item && panelLoader.item.applyPens)
+        panelLoader.item.applyPens(root.pens, root.selectedSerial)
+      root.refresh()
+    }
     function status(): string {
       return JSON.stringify({
         state: root.state,
@@ -438,7 +519,9 @@ BarWidget {
         iconGlyph: root.iconGlyph,
         status: root.status,
         jobs: root.jobs,
-        progress: root.progress
+        progress: root.progress,
+        pens: root.pens,
+        selectedSerial: root.selectedSerial
       })
     }
   }

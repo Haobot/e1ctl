@@ -78,6 +78,9 @@ function recordingsPath(settings, extra) { return withQuery("/v1/recordings", qu
 function programsPath(settings) { return withQuery("/v1/programs", queryFor(settings)) }
 function jobsPath(settings) { return "/v1/jobs" }
 function jobPath(settings, id) { return "/v1/jobs/" + encodeURIComponent(String(id || "")) }
+function pensPath(settings) { return "/v1/pens" }
+function penPath(settings, key) { return "/v1/pens/" + encodeURIComponent(String(key || "")) }
+function penConnectPath(settings, key) { return penPath(settings, key) + "/connect" }
 function syncPath(settings) { return "/v1/sync" }
 function eventsPath(settings) { return "/v1/events" }
 function healthPath(settings) { return "/healthz" }
@@ -126,6 +129,29 @@ function parseError(body) {
   return ""
 }
 
+// Parse /v1/pens into a defensive list. Never throws: a malformed body is an
+// empty list, not a crash.
+function parsePens(body) {
+  var value = parseJson(body)
+  if (!Array.isArray(value)) return []
+  var out = []
+  for (var i = 0; i < value.length; i++) {
+    var pen = value[i]
+    if (!pen || typeof pen !== "object") continue
+    out.push({
+      serial: String(pen.serial || ""),
+      sn: String(pen.sn || ""),
+      name: String(pen.name || pen.serial || ""),
+      model: String(pen.model || ""),
+      transport: String(pen.transport || ""),
+      addr: String(pen.addr || ""),
+      reachable: !!pen.reachable,
+      lastSeen: String(pen.lastSeen || "")
+    })
+  }
+  return out
+}
+
 // SSE lines look like `data: {…}`; `: keepalive` is a comment. Returns null
 // for anything that is not a data line.
 function parseEventLine(line) {
@@ -155,6 +181,9 @@ if (typeof module !== "undefined") {
     programsPath: programsPath,
     jobsPath: jobsPath,
     jobPath: jobPath,
+    pensPath: pensPath,
+    penPath: penPath,
+    penConnectPath: penConnectPath,
     syncPath: syncPath,
     eventsPath: eventsPath,
     healthPath: healthPath,
@@ -164,6 +193,7 @@ if (typeof module !== "undefined") {
     splitResponse: splitResponse,
     parseJson: parseJson,
     parseError: parseError,
+    parsePens: parsePens,
     parseEventLine: parseEventLine
   }
 }
