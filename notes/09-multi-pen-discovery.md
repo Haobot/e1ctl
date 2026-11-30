@@ -504,6 +504,19 @@ Top risks, in order:
   attached. Verified on the pen: the advertiser published `rockchip` on
   `192.168.3.228:5555` and `browse -service _e1pen._tcp` listed it. The boot
   hook is `advertise-boot.sh`, opt-in via `ADVERTISE=1` in `install.sh`.
+- **P2 — implemented** (`15f8977`): `internal/pendisco` keeps an SN-keyed registry
+  fed by one long-lived `_e1pen._tcp` browse plus the pens adb reports over USB,
+  with TTL expiry and pen events; `serve` starts it and folds `pen-*` events into
+  `/v1/events`; `/v1/pens`, `/v1/pens/{key}`, `/connect` and `DELETE` are routed;
+  `e1ctl pens` and `e1ctl connect` are added. Tests cover identity across an
+  address change, dedupe, expiry, allowlist, USB merge, reachability, connect and
+  forget, the HTTP routes and the event folding. Verified live: with
+  `pen.enabled: true`, `e1ctl discover --service _e1pen._tcp` found the pen's
+  advertisement, `/v1/pens` listed it from the mDNS browse and then `reachable:
+  true` after the adb refresh, and `e1ctl connect`/`e1ctl pens` worked. Two
+  bugs found and fixed during that run: `browse` closed the zeroconf entry
+  channel while its mainloop was still sending (panic), and an mDNS
+  advertisement cleared a connected pen's reachability.
 
 ## 13. Sources
 
