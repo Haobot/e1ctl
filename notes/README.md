@@ -17,12 +17,13 @@ deliberately out of scope.
 | [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built programs on the pen: expanded hardware/runtime inventory from a live probe, verified stock UI app inventory, feasibility map, development/debug loop, community firmware survey, and recipes for static binaries, boot hooks, Debian chroot and native-menu integration |
 | [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | The bundled pen-side WiFi uploader: high-level local-vs-remote overview, then config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 | [07-zeroconf-discovery.md](07-zeroconf-discovery.md) | Zeroconf/mDNS discovery between host and pen: what the stock firmware lacks, host- and pen-side implementation options, a token-safe advertising design, network caveats, and alternatives |
+| [08-discovery-design.md](08-discovery-design.md) | Design for the discovery update: e1ctl advertises `_e1ctl._tcp` and gains `e1ctl discover`; a new `examples/e1-discovery` pen client browses it and calls the API; direction B and milestones |
 
 Reading order: start with 01 (interface reference), then 03–06, which are
 standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
 05 toward running our own software on the pen, and 06 the function-level
 companion to 03 §3. Note 07 is standalone research toward LAN discovery of
-`e1ctl` or the pen.
+`e1ctl` or the pen; note 08 is the concrete design that follows from it.
 
 ## Archived
 

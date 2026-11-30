@@ -3,7 +3,8 @@
 Research toward letting the pen and `e1ctl` find each other on a LAN instead of
 relying on USB/adb. It separates what the stock firmware actually offers
 (verified on this unit) from what must be added, and sketches the smallest
-useful design. It is research, not a committed feature.
+useful design. It is research, not a committed feature. The concrete design that
+follows from it is [08-discovery-design.md](08-discovery-design.md).
 
 ## 1. What the pen has (verified 2026-11-30)
 
