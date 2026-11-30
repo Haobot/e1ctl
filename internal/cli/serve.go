@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"e1ctl/internal/mdns"
+	"e1ctl/internal/pendisco"
 	"e1ctl/internal/server"
 	"e1ctl/internal/sync"
 )
@@ -29,6 +30,9 @@ func newServeCmd() *cobra.Command {
 			logger := NewLogger(a.Config.LogLevel)
 			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, logger)
 			srv.SetAdvertiser(mdns.NewAdvertiser(a.Config, Version, logger))
+			if a.Config.Pen.Enabled {
+				srv.SetPenDiscoverer(pendisco.NewDiscoverer(a.Config, a.ADB, logger))
+			}
 			srv.AttachSink(sink)
 			if a.Config.SyncOnStart {
 				go func() {

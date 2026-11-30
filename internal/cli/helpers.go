@@ -8,8 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"strings"
 	"time"
 
+	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
 )
 
@@ -17,6 +20,35 @@ func writeJSON(cmd interface{ OutOrStdout() io.Writer }, v any) error {
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
+}
+
+// serverURL returns the API base URL from the configuration.
+func serverURL(cfg config.Config) string {
+	addr := strings.TrimRight(cfg.Server.Addr, "/")
+	if strings.HasPrefix(addr, "http://") || strings.HasPrefix(addr, "https://") {
+		return addr
+	}
+	return "http://" + addr
+}
+
+// getJSON fetches path from the running API and decodes the JSON body.
+func getJSON(ctx context.Context, cfg config.Config, path string, dst any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, serverURL(cfg)+path, nil)
+	if err != nil {
+		return err
+	}
+	if cfg.Server.AuthToken != "" {
+		req.Header.Set("Authorization", "Bearer "+cfg.Server.AuthToken)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("server returned %s", res.Status)
+	}
+	return json.NewDecoder(res.Body).Decode(dst)
 }
 
 func listDevices(ctx context.Context, a *App) ([]e1.Device, error) {

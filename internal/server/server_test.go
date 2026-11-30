@@ -22,6 +22,7 @@ import (
 	"e1ctl/internal/adb"
 	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
+	"e1ctl/internal/pendisco"
 	"e1ctl/internal/store"
 	"e1ctl/internal/sync"
 )
@@ -236,6 +237,121 @@ func TestSyncEndpointCopies(t *testing.T) {
 	if len(recs) == 0 {
 		t.Fatal("no recordings recorded")
 	}
+}
+
+func TestPensRoutes(t *testing.T) {
+	cfg := config.Default()
+	s, _ := testServer(t, cfg)
+	f := &fakePenDiscoverer{pens: []pendisco.Pen{{
+		Serial: "192.0.2.10:5555", SN: "SN1", Name: "pen-1",
+		Transport: pendisco.TransportNetwork, Addr: "192.0.2.10:5555", Reachable: true,
+	}}}
+	s.SetPenDiscoverer(f)
+	h := s.Handler()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/pens"))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pens = %d: %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "SN1") {
+		t.Errorf("pens body = %s", rr.Body.String())
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/pens/SN1"))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pen = %d", rr.Code)
+	}
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/pens/nope"))
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("unknown pen = %d", rr.Code)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodPost, "/v1/pens/SN1/connect"))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("connect = %d: %s", rr.Code, rr.Body.String())
+	}
+	if len(f.connected) != 1 || f.connected[0] != "SN1" {
+		t.Errorf("connected = %v", f.connected)
+	}
+
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodDelete, "/v1/pens/SN1"))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("forget = %d", rr.Code)
+	}
+	if len(f.forgotten) != 1 || f.forgotten[0] != "SN1" {
+		t.Errorf("forgotten = %v", f.forgotten)
+	}
+}
+
+func TestPensRoutesWithoutDiscoverer(t *testing.T) {
+	s, _ := testServer(t, config.Default())
+	h := s.Handler()
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/pens"))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pens = %d", rr.Code)
+	}
+	if rr.Body.String() == "" || !strings.Contains(rr.Body.String(), "[]") {
+		t.Errorf("pens body = %s", rr.Body.String())
+	}
+}
+
+func TestForwardPenEvents(t *testing.T) {
+	s, _ := testServer(t, config.Default())
+	ch := make(chan pendisco.Event, 1)
+	s.SetPenDiscoverer(&fakePenDiscoverer{events: ch})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go s.forwardPenEvents(ctx)
+	sub := s.hub.subscribe()
+	defer s.hub.unsubscribe(sub)
+
+	ch <- pendisco.Event{Kind: pendisco.EventAdded, Pen: pendisco.Pen{SN: "SN1"}}
+	select {
+	case line := <-sub:
+		if !strings.Contains(string(line), "pen-added") || !strings.Contains(string(line), "SN1") {
+			t.Errorf("forwarded line = %q", line)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("pen event was not folded into the event stream")
+	}
+}
+
+type fakePenDiscoverer struct {
+	pens       []pendisco.Pen
+	events     chan pendisco.Event
+	connectErr error
+	forgetErr  error
+	connected  []string
+	forgotten  []string
+}
+
+func (f *fakePenDiscoverer) Start(context.Context) error { return nil }
+func (f *fakePenDiscoverer) Stop()                       {}
+func (f *fakePenDiscoverer) Pens(context.Context) []pendisco.Pen {
+	return f.pens
+}
+func (f *fakePenDiscoverer) Pen(_ context.Context, key string) (pendisco.Pen, bool) {
+	for _, p := range f.pens {
+		if p.SN == key || p.Serial == key {
+			return p, true
+		}
+	}
+	return pendisco.Pen{}, false
+}
+func (f *fakePenDiscoverer) Events() <-chan pendisco.Event { return f.events }
+func (f *fakePenDiscoverer) Connect(_ context.Context, key string) error {
+	f.connected = append(f.connected, key)
+	return f.connectErr
+}
+func (f *fakePenDiscoverer) Forget(_ context.Context, key string) error {
+	f.forgotten = append(f.forgotten, key)
+	return f.forgetErr
 }
 
 func TestSyncUnknownDeviceIs404(t *testing.T) {

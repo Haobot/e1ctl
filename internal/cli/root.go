@@ -42,6 +42,8 @@ func NewRootCmd() *cobra.Command {
 	root.AddCommand(newProgramsCmd())
 	root.AddCommand(newServeCmd())
 	root.AddCommand(newDiscoverCmd())
+	root.AddCommand(newPensCmd())
+	root.AddCommand(newConnectCmd())
 	root.AddCommand(newVersionCmd())
 	return root
 }

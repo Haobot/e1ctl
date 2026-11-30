@@ -20,6 +20,7 @@ import (
 	"e1ctl/internal/adb"
 	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
+	"e1ctl/internal/pendisco"
 	"e1ctl/internal/store"
 	e1sync "e1ctl/internal/sync"
 	"e1ctl/internal/version"
@@ -30,6 +31,18 @@ import (
 type Advertiser interface {
 	Start(net.Addr) error
 	Shutdown()
+}
+
+// PenDiscoverer owns the multi-pen registry. It is an interface so tests can
+// fake it and the server package does not import the discovery implementation.
+type PenDiscoverer interface {
+	Start(ctx context.Context) error
+	Stop()
+	Pens(ctx context.Context) []pendisco.Pen
+	Pen(ctx context.Context, key string) (pendisco.Pen, bool)
+	Events() <-chan pendisco.Event
+	Connect(ctx context.Context, key string) error
+	Forget(ctx context.Context, key string) error
 }
 
 // listenFunc is a variable so tests can wrap the listener and force Serve to
@@ -46,10 +59,14 @@ type Server struct {
 	srv    *http.Server
 	log    *log.Logger
 	adv    Advertiser
+	pens   PenDiscoverer
 }
 
 // SetAdvertiser attaches an mDNS advertiser to the server.
 func (s *Server) SetAdvertiser(a Advertiser) { s.adv = a }
+
+// SetPenDiscoverer attaches a multi-pen registry to the server.
+func (s *Server) SetPenDiscoverer(d PenDiscoverer) { s.pens = d }
 
 // New builds a server. The worker is shared with the CLI so both front ends
 // see the same state.
@@ -82,6 +99,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/programs/{kind}/start", s.handleProgramStart)
 	mux.HandleFunc("DELETE /v1/programs/{kind}", s.handleProgramUninstall)
 	mux.HandleFunc("GET /v1/events", s.handleEvents)
+	mux.HandleFunc("GET /v1/pens", s.handlePens)
+	mux.HandleFunc("GET /v1/pens/{key}", s.handlePen)
+	mux.HandleFunc("POST /v1/pens/{key}/connect", s.handlePenConnect)
+	mux.HandleFunc("DELETE /v1/pens/{key}", s.handlePenForget)
 	return s.middleware(mux)
 }
 
@@ -214,6 +235,13 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 			s.log.Printf("[warn] not advertising: %v", err)
 		}
 	}
+	if s.pens != nil {
+		if err := s.pens.Start(ctx); err != nil {
+			s.log.Printf("[warn] pen discovery not started: %v", err)
+		} else {
+			go s.forwardPenEvents(ctx)
+		}
+	}
 	errc := make(chan error, 1)
 	go func() {
 		s.log.Printf("[info] e1ctl listening on http://%s", ln.Addr().String())
@@ -231,12 +259,35 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 		if s.adv != nil {
 			s.adv.Shutdown()
 		}
+		if s.pens != nil {
+			s.pens.Stop()
+		}
 		return err
 	case err := <-errc:
 		if s.adv != nil {
 			s.adv.Shutdown()
 		}
+		if s.pens != nil {
+			s.pens.Stop()
+		}
 		return err
+	}
+}
+
+// forwardPenEvents folds registry changes into the SSE stream so a subscriber
+// sees one feed (note 09 §11: no second /v1/pens/events stream).
+func (s *Server) forwardPenEvents(ctx context.Context) {
+	for {
+		select {
+		case e := <-s.pens.Events():
+			s.hub.broadcast(e1sync.Event{
+				Kind:   e.Kind,
+				Device: e.Pen.SN,
+				Fields: map[string]any{"pen": e.Pen},
+			})
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
@@ -621,4 +672,59 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) handlePens(w http.ResponseWriter, r *http.Request) {
+	if s.pens == nil {
+		writeJSON(w, http.StatusOK, []pendisco.Pen{})
+		return
+	}
+	writeJSON(w, http.StatusOK, s.pens.Pens(r.Context()))
+}
+
+func (s *Server) handlePen(w http.ResponseWriter, r *http.Request) {
+	if s.pens == nil {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	p, ok := s.pens.Pen(r.Context(), r.PathValue("key"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Server) handlePenConnect(w http.ResponseWriter, r *http.Request) {
+	if s.pens == nil {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	key := r.PathValue("key")
+	if _, ok := s.pens.Pen(r.Context(), key); !ok {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	if err := s.pens.Connect(r.Context(), key); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"result": "connected"})
+}
+
+func (s *Server) handlePenForget(w http.ResponseWriter, r *http.Request) {
+	if s.pens == nil {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	key := r.PathValue("key")
+	if _, ok := s.pens.Pen(r.Context(), key); !ok {
+		writeError(w, http.StatusNotFound, "no such pen")
+		return
+	}
+	if err := s.pens.Forget(r.Context(), key); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"result": "forgotten"})
 }

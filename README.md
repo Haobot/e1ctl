@@ -375,6 +375,8 @@ e1ctl pull <id> [--output DIR]   # copy one recording
 e1ctl programs list|install|uninstall|start <clock|uploader|hook>
 e1ctl serve [--addr 127.0.0.1:8787]
 e1ctl discover [--service _e1ctl._tcp] [--domain local.] [--interface IF] [--timeout 5s]
+e1ctl pens [--json]                  # the server's pen registry
+e1ctl connect <ip:port>              # manual `adb connect` to a network pen
 e1ctl version
 ```
 
@@ -394,13 +396,17 @@ GET  /v1/status[?device=SERIAL]
 GET  /v1/recordings?since=<RFC3339>&limit=N[&device=SERIAL]
 GET  /v1/recordings/{id}
 GET  /v1/recordings/{id}/audio        # streamed, Content-Disposition
-POST /v1/sync                          # {"min_duration_sec":10,"dry_run":false}
-GET  /v1/jobs[/<id>]
+POST /v1/sync                          # {"min_duration_sec":10,"dry_run":false,"device":SERIAL}
+GET  /v1/jobs[/<id>]                   # each job carries its pen's `device` serial
+GET  /v1/pens                          # the registry (needs pen.enabled)
+GET  /v1/pens/{serial|sn}
+POST /v1/pens/{serial|sn}/connect      # manual `adb connect` for a network pen
+DELETE /v1/pens/{serial|sn}            # forget, and disconnect a network pen
 GET  /v1/programs[?device=SERIAL]
 POST /v1/programs/{kind}/install       # kind: clock | uploader | hook
 POST /v1/programs/{kind}/start         # kind: clock | uploader
 DELETE /v1/programs/{kind}             # kind: clock | uploader | hook
-GET  /v1/events                        # SSE: sync progress
+GET  /v1/events                        # SSE: sync progress + pen-added/removed/reachable
 ```
 
 `POST /v1/sync` is asynchronous: it returns a job id immediately; progress is
@@ -411,6 +417,12 @@ curl -s http://127.0.0.1:8787/v1/status
 curl -s -XPOST -d '{}' http://127.0.0.1:8787/v1/sync
 curl -sN http://127.0.0.1:8787/v1/events
 ```
+
+With `pen.enabled: true`, `/v1/pens` lists the registry: network pens discovered
+over `_e1pen._tcp` and the pens adb reports over USB. `/v1/events` also carries
+`pen-added`, `pen-removed`, `pen-reachable` and `pen-unreachable` events, with
+the pen under `fields.pen`. `POST /v1/pens/<key>/connect` performs a manual
+`adb connect`; `pen.auto_connect` does the same automatically for allowed serials.
 
 ---
 
