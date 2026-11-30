@@ -113,6 +113,10 @@ On the unit whose `/usr/bin/SogouE1` hashes to `d21daad748…ce332800`:
   within seconds;
 - the trigger daemon survives UI restarts because the router restarts it when
   missing.
+- installed and triggered over adb TCP (`192.168.3.228:5555`) on 2026-11-30:
+  `E1_SERIAL=192.168.3.228:5555 RESTART=1 ./install.sh`, then
+  `adb forward tcp:8767 tcp:8767` and `curl -X POST http://127.0.0.1:8767/8`;
+  the patched menu and trigger path work unchanged over the network link.
 
 Not physically exercised: tapping the new grid row (its QML `case` is present
 and syntactically valid, but no touch was injected) and a visual screenshot
