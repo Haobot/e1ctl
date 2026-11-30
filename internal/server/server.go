@@ -60,6 +60,9 @@ type Server struct {
 	log    *log.Logger
 	adv    Advertiser
 	pens   PenDiscoverer
+
+	mu      sync.Mutex
+	syncing map[string]bool
 }
 
 // SetAdvertiser attaches an mDNS advertiser to the server.
@@ -473,12 +476,31 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		ClockMaxDrift: s.cfg.ClockMaxDrift.Duration(),
 	}
 	jobID := fmt.Sprintf("sync-%d", time.Now().UnixNano())
+	s.mu.Lock()
+	if s.syncing == nil {
+		s.syncing = map[string]bool{}
+	}
+	if s.syncing[d.Serial] {
+		s.mu.Unlock()
+		writeError(w, http.StatusConflict, "a sync is already running for this pen")
+		return
+	}
+	s.syncing[d.Serial] = true
+	s.mu.Unlock()
 	if err := s.store.CreateJob(r.Context(), jobID, d.Serial); err != nil {
+		s.mu.Lock()
+		delete(s.syncing, d.Serial)
+		s.mu.Unlock()
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"job": jobID, "state": "running"})
 	go func() {
+		defer func() {
+			s.mu.Lock()
+			delete(s.syncing, d.Serial)
+			s.mu.Unlock()
+		}()
 		ctx := context.Background()
 		sum, err := s.worker.Run(ctx, opts)
 		if err != nil {

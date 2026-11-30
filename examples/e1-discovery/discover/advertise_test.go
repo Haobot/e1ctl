@@ -105,6 +105,40 @@ func TestReadModel(t *testing.T) {
 	}
 }
 
+func TestBatteryCritical(t *testing.T) {
+	dir := t.TempDir()
+	capPath := filepath.Join(dir, "capacity")
+	statusPath := filepath.Join(dir, "status")
+	oldCap, oldStatus := batteryCapacityPath, batteryStatusPath
+	batteryCapacityPath, batteryStatusPath = capPath, statusPath
+	defer func() { batteryCapacityPath, batteryStatusPath = oldCap, oldStatus }()
+
+	write := func(capacity, status string) {
+		if err := os.WriteFile(capPath, []byte(capacity), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(statusPath, []byte(status), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("5\n", "Discharging\n")
+	if !batteryCritical() {
+		t.Error("low and discharging should be critical")
+	}
+	write("5\n", "Charging\n")
+	if batteryCritical() {
+		t.Error("charging should not be critical")
+	}
+	write("50\n", "Discharging\n")
+	if batteryCritical() {
+		t.Error("50% should not be critical")
+	}
+	write("bad", "Discharging\n")
+	if batteryCritical() {
+		t.Error("an unreadable battery should not be critical")
+	}
+}
+
 func TestEnsureADBTCPAlreadyListening(t *testing.T) {
 	oldState, oldRun := readADBStateFn, runCommandFn
 	defer func() { readADBStateFn, runCommandFn = oldState, oldRun }()

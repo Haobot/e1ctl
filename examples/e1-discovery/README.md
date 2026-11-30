@@ -113,6 +113,9 @@ and picks up a DHCP change.
 its own file because e1ctl's program install overwrites `auto_reboot.sh`
 (note 05 §3). `uninstall.sh` removes the line and the script.
 
+The advertiser is battery-aware: at 10% or less while discharging it logs and
+stops advertising, and resumes on the next loop once the battery recovers.
+
 ## Install
 
 Requirements: the nested `discover/` module, `go`, `python3`, `adb`, and a

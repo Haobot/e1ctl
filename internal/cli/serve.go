@@ -4,6 +4,10 @@
 package cli
 
 import (
+	"fmt"
+	"log"
+	"os/exec"
+
 	"github.com/spf13/cobra"
 
 	"e1ctl/internal/mdns"
@@ -31,7 +35,10 @@ func newServeCmd() *cobra.Command {
 			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, logger)
 			srv.SetAdvertiser(mdns.NewAdvertiser(a.Config, Version, logger))
 			if a.Config.Pen.Enabled {
-				srv.SetPenDiscoverer(pendisco.NewDiscoverer(a.Config, a.ADB, logger))
+				d := pendisco.NewDiscoverer(a.Config, a.ADB, logger)
+				d.SetStore(a.Store)
+				d.SetNotifier(func(p pendisco.Pen) { notifyPenConnected(logger, p) })
+				srv.SetPenDiscoverer(d)
 			}
 			srv.AttachSink(sink)
 			if a.Config.SyncOnStart {
@@ -44,4 +51,16 @@ func newServeCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&addr, "addr", "", "listen address (default from config, 127.0.0.1:8787)")
 	return cmd
+}
+
+// notifyPenConnected is the first-connect approval hook: log the new pen and
+// best-effort desktop notification. Auto-connect itself stays opt-in in the
+// configuration, which is the actual approval.
+func notifyPenConnected(logger *log.Logger, p pendisco.Pen) {
+	logger.Printf("[info] pen %s (%s) connected at %s", p.Name, p.SN, p.Addr)
+	if _, err := exec.LookPath("notify-send"); err != nil {
+		return
+	}
+	_ = exec.Command("notify-send", "e1ctl",
+		fmt.Sprintf("Pen %s connected (%s)", p.Name, p.SN)).Run()
 }

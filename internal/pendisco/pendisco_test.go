@@ -8,11 +8,13 @@ import (
 	"errors"
 	"io"
 	"log"
+	"sync"
 	"testing"
 	"time"
 
 	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
+	"e1ctl/internal/store"
 )
 
 func newTestDiscoverer(mut func(*Discoverer)) *Discoverer {
@@ -256,6 +258,92 @@ func TestTransportOf(t *testing.T) {
 	}
 	if got := transportOf("ABCD1234"); got != TransportUSB {
 		t.Errorf("transportOf(usb) = %q", got)
+	}
+}
+
+func TestSeedFromStore(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.UpsertPen(ctx, store.Pen{
+		SN: "SN1", Serial: "192.0.2.10:5555", Addr: "192.0.2.10:5555",
+		Transport: TransportNetwork, Name: "pen",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := newTestDiscoverer(nil)
+	d.SetStore(st)
+	d.seedFromStore(ctx)
+
+	pens := d.Pens(ctx)
+	if len(pens) != 1 || pens[0].SN != "SN1" {
+		t.Fatalf("pens = %+v", pens)
+	}
+	if pens[0].Addr != "192.0.2.10:5555" || pens[0].Transport != TransportNetwork {
+		t.Errorf("pen = %+v", pens[0])
+	}
+}
+
+func TestFirstConnectNotifiesOnce(t *testing.T) {
+	var mu sync.Mutex
+	var notified []string
+	d := newTestDiscoverer(func(x *Discoverer) {
+		x.cfg.Pen.AutoConnect = true
+		x.connectFn = func(context.Context, string) error { return nil }
+	})
+	d.SetNotifier(func(p Pen) {
+		mu.Lock()
+		notified = append(notified, p.SN)
+		mu.Unlock()
+	})
+
+	d.handleEntry(networkEntry("SN1", "192.0.2.10"))
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := len(notified)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	got := append([]string(nil), notified...)
+	mu.Unlock()
+	if len(got) != 1 || got[0] != "SN1" {
+		t.Errorf("notified = %v", got)
+	}
+}
+
+func TestForgetDeletesFromStore(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.UpsertPen(ctx, store.Pen{
+		SN: "SN1", Serial: "192.0.2.10:5555", Addr: "192.0.2.10:5555",
+		Transport: TransportNetwork,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := newTestDiscoverer(nil)
+	d.SetStore(st)
+	d.handleEntry(networkEntry("SN1", "192.0.2.10"))
+	if _, ok := d.Pen(ctx, "SN1"); !ok {
+		t.Fatal("pen should be present")
+	}
+	if err := d.Forget(ctx, "SN1"); err != nil {
+		t.Fatal(err)
+	}
+	pens, _ := st.ListPens(ctx)
+	if len(pens) != 0 {
+		t.Errorf("store still has %+v", pens)
 	}
 }
 

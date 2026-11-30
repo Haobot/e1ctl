@@ -13,7 +13,7 @@ import (
 // currentSchemaVersion is the schema version this binary writes. The base
 // schema in store.go is version 1; the migrations below bring an older
 // database up to this version.
-const currentSchemaVersion = 2
+const currentSchemaVersion = 3
 
 // schemaVersionKey is the meta key holding the applied schema version.
 const schemaVersionKey = "schema_version"
@@ -30,8 +30,9 @@ type columnAdd struct {
 // A migration must only add columns or tables; a change that rewrites existing
 // rows needs its own versioned entry.
 var migrations = []struct {
-	version int
-	add     []columnAdd
+	version    int
+	add        []columnAdd
+	statements []string
 }{
 	{
 		version: 2,
@@ -41,6 +42,20 @@ var migrations = []struct {
 			{"devices", "addr", "TEXT"},
 			{"devices", "model", "TEXT"},
 			{"devices", "connected", "INTEGER"},
+		},
+	},
+	{
+		version: 3,
+		statements: []string{
+			`CREATE TABLE IF NOT EXISTS pens(
+			   sn TEXT PRIMARY KEY,
+			   serial TEXT,
+			   name TEXT,
+			   model TEXT,
+			   transport TEXT,
+			   addr TEXT,
+			   last_seen TEXT
+			 )`,
 		},
 	},
 }
@@ -58,6 +73,11 @@ func (s *Store) migrate(ctx context.Context) error {
 	for _, m := range migrations {
 		if v >= m.version {
 			continue
+		}
+		for _, stmt := range m.statements {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("migrating schema to v%d: %w", m.version, err)
+			}
 		}
 		for _, c := range m.add {
 			has, err := s.hasColumn(ctx, c.table, c.name)

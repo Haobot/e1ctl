@@ -239,6 +239,20 @@ func TestSyncEndpointCopies(t *testing.T) {
 	}
 }
 
+func TestSyncSameDeviceConflict(t *testing.T) {
+	s, _ := testServer(t, config.Default())
+	h := s.Handler()
+	s.mu.Lock()
+	s.syncing = map[string]bool{"fake-e1-0001": true}
+	s.mu.Unlock()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodPost, "/v1/sync", strings.NewReader(`{}`)))
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("sync = %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestPensRoutes(t *testing.T) {
 	cfg := config.Default()
 	s, _ := testServer(t, cfg)

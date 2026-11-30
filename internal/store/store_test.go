@@ -172,6 +172,9 @@ func TestMigrationFromV1(t *testing.T) {
 	if v, err := st.schemaVersion(ctx); err != nil || v != currentSchemaVersion {
 		t.Errorf("schema version = %d (%v), want %d", v, err, currentSchemaVersion)
 	}
+	if _, err := st.DB().Exec(`INSERT INTO pens(sn, serial) VALUES('x','y')`); err != nil {
+		t.Errorf("pens table missing after migration: %v", err)
+	}
 	j, ok, err := st.Job(ctx, "j1")
 	if err != nil || !ok {
 		t.Fatalf("old job = %v (%v)", ok, err)
@@ -195,6 +198,36 @@ func TestMigrationFromV1(t *testing.T) {
 	defer st.Close()
 	if v, _ := st.schemaVersion(ctx); v != currentSchemaVersion {
 		t.Errorf("schema version after reopen = %d", v)
+	}
+}
+
+func TestPens(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.UpsertPen(ctx, Pen{
+		SN: "SN1", Serial: "192.0.2.10:5555", Name: "pen", Model: "E1",
+		Transport: "network", Addr: "192.0.2.10:5555", LastSeen: time.Unix(1000, 0).UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertPen(ctx, Pen{
+		SN: "SN1", Serial: "192.0.2.20:5555", Addr: "192.0.2.20:5555",
+		Transport: "network", LastSeen: time.Unix(2000, 0).UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pens, err := st.ListPens(ctx)
+	if err != nil || len(pens) != 1 {
+		t.Fatalf("ListPens = %d (%v)", len(pens), err)
+	}
+	if pens[0].Serial != "192.0.2.20:5555" {
+		t.Errorf("pen = %+v", pens[0])
+	}
+	if err := st.DeletePen(ctx, "SN1"); err != nil {
+		t.Fatal(err)
+	}
+	if pens, _ := st.ListPens(ctx); len(pens) != 0 {
+		t.Errorf("after delete = %+v", pens)
 	}
 }
 

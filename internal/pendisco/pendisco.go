@@ -22,6 +22,7 @@ import (
 	"e1ctl/internal/adb"
 	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
+	"e1ctl/internal/store"
 )
 
 // Transport values.
@@ -89,6 +90,10 @@ type Discoverer struct {
 	waitFn       func(ctx context.Context, serial string, timeout time.Duration) error
 	nowFn        func() time.Time
 
+	store    *store.Store
+	notify   func(Pen)
+	notified map[string]bool
+
 	mu       sync.Mutex
 	pens     map[string]Pen
 	bySerial map[string]string
@@ -109,6 +114,7 @@ func NewDiscoverer(cfg config.Config, c *adb.Client, logger *log.Logger) *Discov
 		pens:     map[string]Pen{},
 		bySerial: map[string]string{},
 		events:   make(chan Event, 64),
+		notified: map[string]bool{},
 		nowFn:    time.Now,
 	}
 	d.browseFn = browse
@@ -138,13 +144,74 @@ func (d *Discoverer) Events() <-chan Event { return d.events }
 // Enabled reports whether discovery is configured.
 func (d *Discoverer) Enabled() bool { return d.cfg.Pen.Enabled }
 
+// SetStore attaches a store for last-known pen addresses. It is optional.
+func (d *Discoverer) SetStore(st *store.Store) { d.store = st }
+
+// SetNotifier sets a hook called the first time a pen is auto-connected.
+func (d *Discoverer) SetNotifier(f func(Pen)) { d.notify = f }
+
 // Start begins browsing and refreshing. It is a no-op when disabled.
 func (d *Discoverer) Start(ctx context.Context) error {
 	if !d.cfg.Pen.Enabled {
 		return nil
 	}
-	d.startOnce.Do(func() { go d.run(ctx) })
+	d.startOnce.Do(func() {
+		d.seedFromStore(ctx)
+		go d.run(ctx)
+	})
 	return nil
+}
+
+// seedFromStore loads last-known network addresses so a pen can be reconnected
+// before its next mDNS advertisement.
+func (d *Discoverer) seedFromStore(ctx context.Context) {
+	if d.store == nil {
+		return
+	}
+	pens, err := d.store.ListPens(ctx)
+	if err != nil {
+		return
+	}
+	now := d.nowFn()
+	for _, p := range pens {
+		if p.SN == "" || p.Addr == "" {
+			continue
+		}
+		if !d.allowed(p.SN) {
+			continue
+		}
+		key := penKey(p.SN, "")
+		d.mu.Lock()
+		if _, ok := d.pens[key]; ok {
+			d.mu.Unlock()
+			continue
+		}
+		pen := Pen{
+			Serial: p.Serial, SN: p.SN, Name: p.Name, Model: p.Model,
+			Transport: TransportNetwork, Addr: p.Addr, LastSeen: now,
+		}
+		if pen.Serial == "" {
+			pen.Serial = p.Addr
+		}
+		d.pens[key] = pen
+		d.bySerial[pen.Serial] = key
+		d.mu.Unlock()
+		if d.cfg.Pen.AutoConnect {
+			go d.autoConnect(pen.Addr, false)
+		}
+	}
+}
+
+// persist records a pen's last-known address. A store failure is not fatal:
+// the registry still works for this process.
+func (d *Discoverer) persist(p Pen) {
+	if d.store == nil || p.SN == "" {
+		return
+	}
+	_ = d.store.UpsertPen(context.Background(), store.Pen{
+		SN: p.SN, Serial: p.Serial, Name: p.Name, Model: p.Model,
+		Transport: p.Transport, Addr: p.Addr, LastSeen: p.LastSeen,
+	})
 }
 
 // Stop ends browsing. It is safe to call more than once.
@@ -235,11 +302,12 @@ func (d *Discoverer) handleEntry(e Entry) {
 	d.pens[penKey(sn, "")] = p
 	d.bySerial[addr] = penKey(sn, "")
 	d.mu.Unlock()
+	d.persist(p)
 
 	if !ok {
 		d.emit(EventAdded, p)
 		if d.cfg.Pen.AutoConnect {
-			go d.autoConnect(addr)
+			go d.autoConnect(addr, true)
 		}
 		return
 	}
@@ -368,7 +436,7 @@ func (d *Discoverer) upsertLocked(p Pen) {
 	d.emit(EventAdded, p)
 }
 
-func (d *Discoverer) autoConnect(addr string) {
+func (d *Discoverer) autoConnect(addr string, notify bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), d.cfg.Pen.ConnectTimeout.Duration())
 	defer cancel()
 	if err := d.connectFn(ctx, addr); err != nil {
@@ -377,7 +445,43 @@ func (d *Discoverer) autoConnect(addr string) {
 	}
 	if err := d.waitFn(ctx, addr, d.cfg.Pen.ConnectTimeout.Duration()); err != nil {
 		d.log.Printf("[warn] pen connect %s: %v", addr, err)
+		return
 	}
+	d.markReachable(addr)
+	if !notify || d.notify == nil {
+		return
+	}
+	p, ok := d.Pen(ctx, addr)
+	if !ok {
+		return
+	}
+	d.mu.Lock()
+	first := !d.notified[p.SN]
+	if first {
+		d.notified[p.SN] = true
+	}
+	d.mu.Unlock()
+	if first {
+		d.notify(p)
+	}
+}
+
+// markReachable records that adb can reach a pen and persists the address.
+func (d *Discoverer) markReachable(addr string) {
+	now := d.nowFn()
+	d.mu.Lock()
+	key, ok := d.bySerial[addr]
+	if !ok {
+		d.mu.Unlock()
+		return
+	}
+	p := d.pens[key]
+	p.Reachable = true
+	p.LastSeen = now
+	d.pens[key] = p
+	d.mu.Unlock()
+	d.persist(p)
+	d.emit(EventReachable, p)
 }
 
 // Pens returns the registry, sorted by name then SN.
@@ -434,8 +538,10 @@ func (d *Discoverer) Connect(ctx context.Context, key string) error {
 		cur.Reachable = true
 		cur.LastSeen = now
 		d.pens[penKey(p.SN, "")] = cur
+		p = cur
 	}
 	d.mu.Unlock()
+	d.persist(p)
 	return nil
 }
 
@@ -453,6 +559,9 @@ func (d *Discoverer) Forget(ctx context.Context, key string) error {
 	delete(d.pens, penKey(p.SN, ""))
 	delete(d.bySerial, p.Serial)
 	d.mu.Unlock()
+	if d.store != nil && p.SN != "" {
+		_ = d.store.DeletePen(ctx, p.SN)
+	}
 	d.emit(EventRemoved, p)
 	return nil
 }

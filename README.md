@@ -422,7 +422,9 @@ With `pen.enabled: true`, `/v1/pens` lists the registry: network pens discovered
 over `_e1pen._tcp` and the pens adb reports over USB. `/v1/events` also carries
 `pen-added`, `pen-removed`, `pen-reachable` and `pen-unreachable` events, with
 the pen under `fields.pen`. `POST /v1/pens/<key>/connect` performs a manual
-`adb connect`; `pen.auto_connect` does the same automatically for allowed serials.
+`adb connect`; `pen.auto_connect` does the same automatically for allowed serials,
+reconnects a known SN from the store, and logs/notify-sends on the first
+connection. A second `POST /v1/sync` for the same pen is refused with 409.
 
 ---
 

@@ -74,10 +74,12 @@ var runCommandFn = runCommand
 
 // Pen paths, overridable in tests.
 var (
-	usbFunctionPath = "/dev/usb-ffs/adb/ep0"
-	procNetTCPPath  = "/proc/net/tcp"
-	procCmdlinePath = "/proc/cmdline"
-	udcStateGlob    = "/sys/class/udc/*/state"
+	usbFunctionPath     = "/dev/usb-ffs/adb/ep0"
+	procNetTCPPath      = "/proc/net/tcp"
+	procCmdlinePath     = "/proc/cmdline"
+	udcStateGlob        = "/sys/class/udc/*/state"
+	batteryCapacityPath = "/sys/class/power_supply/battery/capacity"
+	batteryStatusPath   = "/sys/class/power_supply/battery/status"
 )
 
 // udcAttachedFn is a variable so tests can stub the USB host probe.
@@ -293,6 +295,25 @@ func sanitizeInstance(s string) string {
 	return strings.NewReplacer(" ", "-", "/", "-", "\\", "-", ".", "-").Replace(s)
 }
 
+// batteryCritical reports whether the pen should stop advertising to save
+// power: at most 10% and not charging.
+func batteryCritical() bool {
+	capacity, err := readBatteryCapacity()
+	if err != nil || capacity > 10 {
+		return false
+	}
+	status, _ := os.ReadFile(batteryStatusPath)
+	return strings.TrimSpace(string(status)) != "Charging"
+}
+
+func readBatteryCapacity() (int, error) {
+	data, err := os.ReadFile(batteryCapacityPath)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(data)))
+}
+
 // advertiseOnce registers and blocks until ctx is done or registration fails.
 // A failure is returned so the caller can retry (Wi-Fi may not be up yet at
 // boot).
@@ -311,8 +332,18 @@ func advertiseOnce(ctx context.Context, c advertiseConfig, log *log.Logger) erro
 // DHCP change is picked up. It exits when ctx is done.
 func advertiseLoop(ctx context.Context, c advertiseConfig, log *log.Logger) {
 	// A service that cannot advertise yet (Wi-Fi not associated) retries; the
-	// boot hook runs before the network is necessarily up.
+	// boot hook runs before the network is necessarily up. A low battery stops
+	// advertising to save power.
 	for {
+		if batteryCritical() {
+			log.Printf("advertise: battery is low; not advertising")
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
+			continue
+		}
 		err := advertiseOnce(ctx, c, log)
 		if ctx.Err() != nil {
 			return

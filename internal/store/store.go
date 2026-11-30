@@ -83,6 +83,19 @@ type Device struct {
 	LastSeen  time.Time
 }
 
+// Pen is a last-known network pen address, keyed by product SN. It is separate
+// from Device because a network pen's adb serial changes with DHCP, while
+// Device.Name is the audio-folder name and must not be overwritten.
+type Pen struct {
+	SN        string
+	Serial    string
+	Name      string
+	Model     string
+	Transport string
+	Addr      string
+	LastSeen  time.Time
+}
+
 // Store is the SQLite state.
 type Store struct {
 	db *sql.DB
@@ -467,6 +480,42 @@ func (s *Store) ListJobs(ctx context.Context, limit int) ([]Job, error) {
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// UpsertPen records the last-known address of a network pen, keyed by SN.
+func (s *Store) UpsertPen(ctx context.Context, p Pen) error {
+	_, err := s.db.ExecContext(ctx, `
+INSERT INTO pens(sn, serial, name, model, transport, addr, last_seen) VALUES(?,?,?,?,?,?,?)
+ON CONFLICT(sn) DO UPDATE SET serial=excluded.serial, name=excluded.name, model=excluded.model,
+  transport=excluded.transport, addr=excluded.addr, last_seen=excluded.last_seen`,
+		p.SN, p.Serial, p.Name, p.Model, p.Transport, p.Addr, fmtTime(p.LastSeen))
+	return err
+}
+
+// ListPens returns every known pen, newest first.
+func (s *Store) ListPens(ctx context.Context) ([]Pen, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT sn, ifnull(serial,''), ifnull(name,''), ifnull(model,''), ifnull(transport,''), ifnull(addr,''), ifnull(last_seen,'') FROM pens ORDER BY last_seen DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Pen
+	for rows.Next() {
+		var p Pen
+		var lastSeen string
+		if err := rows.Scan(&p.SN, &p.Serial, &p.Name, &p.Model, &p.Transport, &p.Addr, &lastSeen); err != nil {
+			return nil, err
+		}
+		p.LastSeen = parseTime(lastSeen)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// DeletePen forgets a network pen.
+func (s *Store) DeletePen(ctx context.Context, sn string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM pens WHERE sn=?`, sn)
+	return err
 }
 
 // SetMeta writes a meta key.
