@@ -5,7 +5,9 @@ It turns note 07's direction A into a concrete plan for `e1ctl` plus a new
 `examples/e1-discovery` client, and defers direction B (the pen advertising
 itself) to §5. Nothing here is implemented. The pen was associated to a LAN
 during the review, so the library behaviour below was verified on this LAN
-(§9), but the e1ctl discovery feature is not implemented.
+(§9), but the e1ctl discovery feature is not implemented. §10 records a second
+deep review against the real code and the v1.0.0 sources; §11 is the
+implementation plan for both the e1ctl extension and the pen client.
 
 ## 1. Goal and non-goals
 
@@ -110,18 +112,29 @@ instead of looking up the system hostname, so advertisement follows the actual
 bind address and does not depend on `/etc/hosts`.
 
 The library is not dependency-free. Its v1.0.0 `go.mod` requires
-`github.com/miekg/dns v1.1.27`, `github.com/cenkalti/backoff v2.2.1`,
+`github.com/miekg/dns v1.1.27`, `github.com/cenkalti/backoff v2.2.1+incompatible`,
 `github.com/pkg/errors v0.9.1`, and a 2020 `golang.org/x/net`. e1ctl should
-require newer transitive versions (`miekg/dns` v1.1.41 or later, current
+require newer transitive versions (`miekg/dns` v1.1.60 or later, current
 `x/net`/`x/sys`) and run `go mod tidy`; record the result in
-`THIRD_PARTY_LICENSES.md`. Licences: `miekg/dns` BSD-3-Clause,
-`cenkalti/backoff` MIT, `pkg/errors` BSD-2-Clause, `golang.org/x/net` and
-`x/sys` BSD-3-Clause.
+`THIRD_PARTY_LICENSES.md`. Re-verified in a scratch module (2026-11-30):
+after `go mod tidy` with `miekg/dns v1.1.60`, `x/net v0.63.0` and
+`x/sys v0.50.0`, the main module's `go.mod` also lists `golang.org/x/mod`,
+`x/sync` and `x/tools` as indirect (they are required by `miekg/dns`'s
+`go.mod` but are not linked into the binary), while `pkg/errors` stays in
+`go.sum` as a graph-only requirement of `zeroconf`'s own tests. Licences:
+`miekg/dns` BSD-3-Clause, `cenkalti/backoff` MIT, `pkg/errors` BSD-2-Clause,
+`golang.org/x/net`/`x/sys`/`x/mod`/`x/sync`/`x/tools` BSD-3-Clause. List every
+module in the final `go.mod`, and mark which are graph-only.
+
+The library logs through the standard `log` package (`[zeroconf] …`), not
+through e1ctl's leveled logger, so those lines cannot be filtered by
+`log_level`; they are informational.
 
 Verified on this host (2026-11-30) with a throwaway program: `RegisterProxy`
 plus `NewResolver(SelectIPTraffic(IPv4))` registers `_e1ctl._tcp` and
 re-discovers it on this LAN; a minimal static arm64 binary using the library is
-about 3.4 MB. The pen client is feasible on the pen's storage, but e1ctl's
+about 3.4 MB (3,473,568 bytes stripped with the resolver only; the server side
+adds a little). The pen client is feasible on the pen's storage, but e1ctl's
 binary grows by a similar amount.
 
 ### 3.2 Configuration
@@ -168,16 +181,22 @@ New package `internal/mdns`:
 
 ```go
 type Advertiser struct {
-    cfg config.MDNS
-    ver string
-    log *log.Logger
-    svc *zeroconf.Server
+    cfg  config.MDNS
+    ver  string
+    log  *log.Logger
+    svc  *zeroconf.Server
+    mu   sync.Mutex
+    once sync.Once
 }
 
 func NewAdvertiser(cfg config.Config, version string, log *log.Logger) *Advertiser
+func ShouldAdvertise(cfg config.Config, addr net.Addr) bool
 func (a *Advertiser) Start(addr net.Addr) error
-func (a *Advertiser) Shutdown() // idempotent
+func (a *Advertiser) Shutdown() // idempotent (sync.Once)
 ```
+
+`zeroconf.RegisterProxy` is assigned to a package-level `registerProxy`
+variable so tests can stub registration without touching multicast.
 
 `Start` algorithm:
 
@@ -191,30 +210,54 @@ func (a *Advertiser) Shutdown() // idempotent
    return without registering.
 2. **Choose addresses and interfaces.** If the bind IP is specific, advertise
    that IP on the interface that owns it. If it is unspecified, enumerate
-   interfaces, skip down/loopback/non-multicast ones, and collect global
-   unicast IPv4 addresses (plus IPv6 when `mdns.ipv6` is true), explicitly
-   excluding link-local (`169.254/16`) and other non-routable ranges. Prefer
-   the interface that owns the default route; `mdns.interface` overrides the
-   choice. Derive the multicast interface set from the chosen addresses rather
-   than passing `nil` and publishing a VPN/TUN address on the LAN. The pen
-   client still prefers the advertised address on its own subnet (§4.3). If no
-   address remains, return an error and let the caller fail soft.
-3. **Choose instance.** `mdns.instance`, else `os.Hostname()` with spaces and
-   `/` replaced by `-`. The instance is the DNS-SD label, not a hostname.
+   interfaces, skip down/loopback/non-multicast ones, and collect IPv4
+   addresses (plus IPv6 when `mdns.ipv6` is true) that pass an explicit
+   advertisable-address check. `net.IP.IsGlobalUnicast` is **not** sufficient:
+   it returns true for CGNAT (`100.64/10`), benchmark (`198.18/15`, the
+   verified TUN address), documentation (`192.0.2/24`, `198.51.100/24`,
+   `203.0.113/24`), reserved (`240/4`) and IPv6 ULA. Exclude link-local
+   (`169.254/16`, `fe80::/10`), unspecified, loopback, multicast, CGNAT
+   (`100.64/10`), benchmark (`198.18/15`, `2001:2::/48`), documentation
+   (`192.0.2/24`, `198.51.100/24`, `203.0.113/24`, `2001:db8::/32`) and
+   reserved (`240/4`); allow RFC1918, IPv6 ULA (`fc00::/7`) and ordinary
+   global unicast. Prefer the interface that owns the
+   default route, but treat that as a hint: a VPN/TUN default route is already
+   excluded if its address is in a denied range, and as a secondary signal
+   deprioritise interfaces named `tun*`/`tap*`/`wg*`/`ppp*` or flagged
+   `FlagPointToPoint`. `mdns.interface` overrides the choice by name; an
+   unknown name is an error. Derive the multicast interface set from the
+   chosen addresses rather than passing `nil` and publishing a VPN/TUN address
+   on the LAN. The pen client still prefers the advertised address on its own
+   subnet (§4.3). If no address remains, return an error and let the caller
+   fail soft. Factor the choice into a pure function over a small `ifaceAddr`
+   slice so it can be unit-tested without `net.Interfaces`.
+3. **Choose instance.** `mdns.instance`, else `os.Hostname()` with spaces,
+   `/` and `\` replaced by `-`; the DNS-SD instance is a single label, so
+   replace `.` as well (or reject a hostname containing dots). Truncate to 63
+   bytes. The instance is the DNS-SD label, not a hostname.
 4. **Build TXT.** Built-ins, in this order:
    `path=/v1`, `version=<e1ctl version>`, `auth=required`. `auth=required` is
    computed, not configurable, because the gate requires a token. Extra pairs
    from `mdns.txt` are appended in sorted order; a user-supplied `auth`,
-   `version`, or `path` is ignored. Keep each TXT string, and the total TXT
-   block, small (RFC 6763 recommends at most 255 bytes).
+   `version`, or `path` is ignored. Enforce RFC 6763's recommendation rather
+   than merely stating it: each `key=value` string at most 255 bytes (a longer
+   one cannot be packed by `miekg/dns`) and the whole TXT block at most 255
+   bytes; drop extra pairs that do not fit, and fail registration if the
+   built-ins alone exceed the limit.
 5. **Register.** `RegisterProxy(instance, service, domain, port, host, ips,
    text, ifaces)`, where `port` is the **actual listener port** from
    `ln.Addr()` (the configured string may be `:0`), `host` is the sanitized
-   hostname, and `ifaces` is derived in step 2.
+   **bare** hostname (no `.local` suffix: `RegisterProxy` trims dots and then
+   always appends `.<domain>.`, so `myhost.local` would become
+   `myhost.local.local.`), and `ifaces` is derived in step 2. `ips` must be
+   non-empty; `RegisterProxy` does not check.
 6. **Fail soft.** A registration error is logged as `[warn] not advertising:
    …`; the HTTP API still runs. Discovery is auxiliary, and a missing
    multicast route should not take the recorder offline. `Shutdown` sends the
-   mDNS goodbye and is safe to call more than once.
+   mDNS goodbye and is safe to call more than once: guard it with
+   `sync.Once`. The underlying `zeroconf.Server.Shutdown` is itself guarded by
+   an `isShutdown` flag but returns an internal "already shutdown" error on a
+   repeat, so do not rely on it for idempotence.
 
 ### 3.4 `serve` lifecycle
 
@@ -232,17 +275,26 @@ if s.adv != nil {
 // then s.srv.Serve(ln) in the existing goroutine
 ```
 
-On `ctx.Done`, shut the HTTP server down and then the advertiser (so the
-goodbye packet leaves after the API stops). `serve.go`
-(`internal/cli/serve.go:13-40`) builds the advertiser with `Version`
-(`internal/cli/version.go:10-11`) and attaches it. The `--addr` flag continues
-to override `server.addr`; advertisement uses the effective address and the
-actual listener port, so `e1ctl serve --addr 0.0.0.0:8787` advertises all LAN
-addresses and `--addr :0` still advertises the chosen port.
+`Server` holds an `Advertiser` **interface** (`Start(net.Addr) error;
+Shutdown()`), not the concrete `*mdns.Advertiser`, so tests can fake it and
+`internal/server` does not import the mDNS implementation. `serve.go`
+(`internal/cli/serve.go:13-40`) builds the real advertiser with `Version`
+(`internal/cli/version.go:10-11`) and attaches it with `srv.SetAdvertiser`.
+`Run` must shut the advertiser down on **every** exit path: on `ctx.Done`
+after `srv.Shutdown` (so the goodbye packet leaves after the API stops), and
+also when `Serve` returns an error, otherwise a failed listener leaves a stale
+registration. The `--addr` flag continues to override `server.addr`;
+advertisement uses the effective address and the actual listener port, so
+`e1ctl serve --addr 0.0.0.0:8787` advertises all LAN addresses and
+`--addr :0` still advertises the chosen port. `Run` calls `adv.Start`
+unconditionally and lets `mdns.Start` apply the gate, so the hook always sees
+the real listener address.
 
 No existing server test calls `Run` (`internal/server/server_test.go`); add one
-that binds `:0`, asserts the advertiser hook receives the chosen port, and
-checks that a loopback bind does not advertise.
+with a fake advertiser that binds `0.0.0.0:0` with a token, asserts the hook
+receives the chosen port, cancels the context and asserts `Shutdown` was
+called. The loopback gate belongs to `mdns.Start` and is tested there with a
+stubbed `registerProxy`.
 
 ### 3.5 `e1ctl discover`
 
@@ -254,9 +306,11 @@ e1ctl discover [--service _e1ctl._tcp] [--domain local.]
 ```
 
 - Loads config only; it must not open the store or require adb.
-- Creates a resolver with `SelectIPTraffic(IPv4)` by default (IPv6 only when
-  `mdns.ipv6` is true) and `SelectIfaces` when `--interface` is given. The
-  library default joins IPv6 multicast too and can fail on an IPv4-only host.
+- Creates a resolver with `SelectIPTraffic(IPv4)` by default; when
+  `mdns.ipv6` is true use `SelectIPTraffic(IPv4AndIPv6)` (IPv6 alone can miss
+  an IPv4-only advertisement). Pass `SelectIfaces` when `--interface` is
+  given. The library default joins IPv6 multicast too and can fail on an
+  IPv4-only host.
 - **Resolver lifecycle:** `Resolver` has no exported `Close`; `Browse(ctx,
   …)` closes the underlying client when `ctx` is cancelled. A long-running
   process must therefore create a new resolver for each browse and cancel the
@@ -264,9 +318,15 @@ e1ctl discover [--service _e1ctl._tcp] [--domain local.]
   across sequential `Browse` calls silently stops working after the first
   cancel (verified 2026-11-30; §9).
 - Browses for `--timeout`, dedupes entries by instance + address, and prints a
-  table or honors the global `--json` flag.
-- Exit 0 even when nothing is found; exit 1 only when the resolver cannot
-  start (for example no multicast interface).
+  table or honors the global `--json` flag. Do not marshal
+  `zeroconf.ServiceEntry` directly: its JSON tags are `name`/`type`/`domain`/
+  `hostname`/`text` and it marks `AddrIPv4`/`AddrIPv6` as `json:"-"`. Use an
+  explicit DTO with the field names below.
+- `--interface` looks up `net.Interface` by name and fails clearly when it does
+  not exist; `SelectIfaces` with a down interface makes `NewResolver` fail.
+- Exit 0 even when nothing is found (print `[]` for `--json`); exit 1 only
+  when the resolver cannot start (for example no multicast interface) or
+  `Browse` returns an error.
 
 JSON shape:
 
@@ -293,10 +353,14 @@ direction B.
 ### 3.6 HTTP API
 
 No route changes. `/healthz` already returns `ok`, `version`, and `time`, which
-is enough for a pen client to identify a live e1ctl. Note that `/healthz` is
-**not** anonymous for a non-loopback client when a token is set: the auth
-middleware wraps every route (`internal/server/server.go:94-116`). The pen
-client must send `Authorization: Bearer <token>` even for `/healthz`.
+is enough for a pen client to identify a live e1ctl. The version is currently
+hard-coded to `0.1.0` (`internal/server/server.go:237`); wire one real release
+version through it (for example a small `internal/version` package imported by
+both `cli` and `server`, avoiding the `cli`→`server` import cycle) so the TXT
+record, `/healthz` and `e1ctl version` agree. Note that `/healthz` is **not**
+anonymous for a non-loopback client when a token is set: the auth middleware
+wraps every route (`internal/server/server.go:94-116`). The pen client must
+send `Authorization: Bearer <token>` even for `/healthz`.
 
 ### 3.7 Security and exposure
 
@@ -320,12 +384,16 @@ client must send `Authorization: Bearer <token>` even for `/healthz`.
 
 | Test | Covers |
 |---|---|
-| `config` defaults/env/validation | `mdns` section parsing, `E1CTL_MDNS_*`, bad service/instance, `txt` sorting |
+| `config` defaults/env/validation | `mdns` section parsing, `E1CTL_MDNS_*`, bad service/domain/instance, `txt` validation |
 | `mdns.ShouldAdvertise` truth table | disabled, loopback, missing token, LAN + token, `0.0.0.0` |
-| TXT builder | built-ins, version, extra pairs, override rejection, 255-byte limit |
-| address/interface selection | specific bind IP, unspecified bind, default-route preference, link-local exclusion, no routable address |
-| `Server.Run` hook | binds `:0`, advertiser receives the actual port, loopback does not advertise |
+| `mdns.Start` with stubbed `registerProxy` | gate returns without registering; captured instance/host/ips/port/text/ifaces; bare host; empty `ips` |
+| TXT builder | built-ins, version, extra pairs, override rejection, per-string and total 255-byte limit |
+| address/interface selection | specific bind IP, unspecified bind, default-route preference, link-local/CGNAT/benchmark/documentation exclusion, TUN name/point-to-point deprioritisation, no routable address |
+| `Advertiser.Shutdown` | second call is a no-op: no panic, no second unregister |
+| `Server.Run` hook | binds `0.0.0.0:0` with a token, fake advertiser receives the actual port, `Shutdown` called on cancel and on the `Serve`-error path |
 | `mdns.Browse` dedupe/parse | fake entries, IPv4 preference, timeout, fresh resolver per browse |
+| `discover` DTO/format | dedupe key, JSON field names, empty result prints `[]`, table columns |
+| pen client `browse`/`serve` | same-subnet address choice, health probe, missing token, `/sync` and `/jobs/<id>` proxy against `httptest` |
 | manual | `e1ctl discover` sees its own advertisement on a LAN |
 
 Loopback-only unit tests cannot prove multicast; the manual check is the
@@ -352,18 +420,27 @@ about 3.4 MB (verified 2026-11-30), which fits the pen's storage. Two modes:
 
 ### 4.2 Files
 
+Layout: `examples/e1-discovery/` holds the QML page, the shell scripts and
+`tools/`; `examples/e1-discovery/discover/` is a nested Go module (like
+`examples/e1-hello/entry`), so the root `go test ./...` does not cover it — run
+`cd examples/e1-discovery/discover && go test ./...` (or add a
+`make pen-discovery-test` target).
+
 | File | Role |
 |---|---|
-| `discover/go.mod` | module `e1discovery`; `grandcat/zeroconf v1.0.0` |
-| `discover/main.go` | subcommands `browse`, `serve` |
-| `discover/browser.go` | resolver wrapper; default interface `wlan0`; IPv4 |
+| `discover/go.mod` | module `e1discovery`; `grandcat/zeroconf v1.0.0` + the same upgraded transitive set as the host |
+| `discover/main.go` | subcommands `browse`, `serve` (later `advertise`) |
+| `discover/browser.go` | resolver wrapper; default interface `wlan0`; IPv4; fresh resolver per browse |
 | `discover/client.go` | HTTP calls to e1ctl with the token |
+| `discover/hosts.go` | `/hosts` browse, same-subnet choice, parallel health probes |
+| `discover/serve.go` | loopback backend on `127.0.0.1:8768` |
 | `Hosts.qml` | 320×320 list: host, address, version, health, **Sync** |
 | `router.sh` | installed as `/oem/SogouLunch.sh`; keeps the backend alive |
 | `launch.sh` | stock Qt/linuxfb environment, runs `qmlscene`, hands back |
 | `install.sh` / `uninstall.sh` | build, patch, deploy, roll back |
 | `tools/patch_menu.py` | copy of e1-hello's patcher, funcId 9 / port 8768 |
 | `tools/make_icon.py` | icon generator |
+| `README.md` | build/use/rollback for the example |
 
 ### 4.3 Backend API
 
@@ -411,8 +488,18 @@ run in parallel with a 2 s timeout.
 e1ctl (`{"min_duration_sec": 10}`, `{"dry_run": true}`). It reads the token
 from `/userdata/e1discovery/token` on every request, sends
 `Authorization: Bearer <token>`, and returns the host's JSON (`{"job": …}`)
-or an error object. The QML page then polls `GET /jobs/<id>` through the same
-backend to show progress. The token is never logged or returned.
+or an error object. The backend caches the last `/hosts` result (mutex, so a
+3 s poll cannot race a button press) and records `job id -> host` when it
+proxies `/v1/sync`; `GET /jobs/<id>` uses that map (with a 1 h expiry) rather
+than guessing the host. The QML page then polls `GET /jobs/<id>` through the
+same backend to show progress. The token is never logged or returned.
+
+Backend configuration comes from the environment so the same binary works on
+another network: `E1DISCOVERY_ADDR` (default `127.0.0.1:8768`),
+`E1DISCOVERY_TOKEN_FILE` (default `/userdata/e1discovery/token`),
+`E1DISCOVERY_SERVICE` (default `_e1ctl._tcp`), `E1DISCOVERY_DOMAIN` (default
+`local.`), `E1DISCOVERY_IFACE` (default `wlan0`), and
+`E1DISCOVERY_BROWSE_TIMEOUT` (default `1500ms`).
 
 Sync is a host-side action: it only works when e1ctl itself can reach the pen
 over adb (USB, or `adb connect` after direction B). The UI must surface the
@@ -487,8 +574,10 @@ Rotation is a reinstall or an `adb shell` write.
 `uninstall.sh` kills `qmlscene`/`discover-arm64`, removes the overrides and
 marker, and optionally (`PURGE=1`) deletes
 `/mnt/sdcard/e1-linux/discovery` and the token. Without `PURGE=1` the app
-files and token remain, so a reinstall is cheap. This is the same rollback
-contract as e1-hello (`examples/e1-hello/uninstall.sh`).
+files and token remain, so a reinstall is cheap. It does not restore a previous
+e1-hello override automatically: the backup made by `install.sh` stays under
+`examples/e1-discovery/backup-*/` on the host for manual restoration. This is
+the same rollback contract as e1-hello (`examples/e1-hello/uninstall.sh`).
 
 ### 4.7 Failure modes
 
@@ -564,6 +653,8 @@ accepts `--service`, so direction B needs no further host-side design.
 | M3 | `serve` mode, `Hosts.qml`, menu patch, install/uninstall, coexistence guard | funcId 9 opens the page; **Sync** returns a job id; rollback restores stock |
 | M4 (optional) | direction B advertiser + `e1ctl discover --service _e1pen._tcp` | host discovers the pen IP and suggests `adb connect` |
 
+Execution follows §11: M1a≈P1–P2, M1b≈P3, M2≈P4, M3≈P5–P6, M4≈P8.
+
 ## 8. Open questions
 
 - Instance naming: hostname collisions on a LAN; should the default append a
@@ -616,7 +707,198 @@ adb-over-TCP 5555 was made to work with the functionfs workaround (note 03 §5).
 systemd-resolved mDNS is disabled on the review host, so responder
 coexistence remains untested.
 
-## 10. Sources
+## 10. Second deep review (2026-11-30)
+
+A second pass read the design against the current tree and the
+`grandcat/zeroconf` v1.0.0 sources (downloaded to the module cache), and
+re-ran the dependency and size checks in a scratch module. Findings, with the
+disposition now reflected above:
+
+| Finding | Disposition |
+|---|---|
+| `zeroconf.Server.Shutdown` is guarded by `isShutdown` but returns an internal "already shutdown" error on a repeat; it is not cleanly idempotent | `Advertiser.Shutdown` uses `sync.Once` (§3.3) |
+| `RegisterProxy` trims dots and then always appends `.<domain>.`; a host of `myhost.local` becomes `myhost.local.local.` | pass a bare hostname (§3.3) |
+| `net.IP.IsGlobalUnicast` is true for CGNAT, benchmark, documentation, reserved and ULA; the "global unicast minus link-local" rule would still advertise `198.18.0.1` | explicit `isAdvertisableIP` denylist + TUN/point-to-point deprioritisation (§3.3) |
+| `RegisterProxy` does not reject an empty `ips` slice; it registers a service with no A records | check `ips` non-empty before calling (§3.3) |
+| `/healthz` hard-codes `0.1.0` (`internal/server/server.go:237`); bumping `Version` alone makes TXT and health disagree | one `internal/version` source used by `cli` and `server` (§3.6) |
+| `zeroconf.ServiceEntry` JSON tags are `name`/`type`/`domain`/`hostname`/`text`, and `AddrIPv4`/`AddrIPv6` are `json:"-"` | explicit DTO in `e1ctl discover` (§3.5) |
+| `zeroconf` logs via the standard `log` package, bypassing e1ctl's leveled logger | documented; informational only (§3.1) |
+| `SelectIPTraffic(IPv6)` when `mdns.ipv6` is true would drop IPv4 and could miss an IPv4-only advertisement | use `IPv4AndIPv6` (§3.5) |
+| Dependency set: `backoff` is `v2.2.1+incompatible`; `pkg/errors` is graph-only; newer `miekg/dns` pulls `x/mod`/`x/sync`/`x/tools` into `go.mod` as indirect (not linked) | record the final `go.mod`, mark graph-only (§3.1) |
+| `Server.Run` only shut the advertiser down on `ctx.Done`; a `Serve` error would leave a stale registration | shut down on every exit path (§3.4) |
+| `Server` needs a testable hook, but importing `*mdns.Advertiser` couples the HTTP layer to mDNS | `server.Advertiser` interface + `SetAdvertiser`; `registerProxy` is a stubbable var (§3.4, §3.8) |
+| Pen `GET /jobs/<id>` said "the selected host" without saying how the backend remembers it | `job id -> host` map with 1 h expiry; cache last `/hosts` under a mutex (§4.3) |
+| `POST /sync`'s `index` refers to the last `/hosts` result, which a 3 s poll can overwrite | cache under a mutex (§4.3) |
+| `examples/e1-discovery/discover` is a nested module, so root `go test ./...` does not cover it | documented test command / Makefile target (§4.2) |
+| `uninstall.sh` does not restore a previous e1-hello override | backup stays under `examples/e1-discovery/backup-*/` for manual restore (§4.6) |
+| On-pen mDNS is still unverified: the arm64 binary builds (3,473,568 bytes stripped) but §4.8 step 2 needs a live association, and Go 1.26 + `x/net` on kernel 4.4 is untested on the pen | treat step 2 as the first real device risk (§4.8) |
+| Default instance from `os.Hostname()` can contain dots, producing a multi-label DNS-SD instance | sanitize dots to `-` or reject (§3.3) |
+| TXT "keep small" was a recommendation, not an enforced rule; a >255-byte string cannot be packed | enforce per-string and total limits (§3.3) |
+| `--json` with no results would encode `null` if the slice is nil | initialise the slice so it prints `[]` (§3.5) |
+
+Top risks, in order:
+
+1. **Address selection on a VPN host.** The verified `198.18.0.1` leak shows
+   the hazard is real. The denylist plus interface heuristics in §3.3 are
+   best-effort; `mdns.interface` is the escape hatch, and the pen's
+   same-subnet preference limits the blast radius.
+2. **On-pen multicast.** Power save, AP isolation and an untested Go/`x/net`
+   on kernel 4.4 could make step 2 of §4.8 fail. Keep the headless `browse`
+   mode as the first device test, before any UI work.
+3. **Coexistence.** The one-slot menu design means installing discovery
+   displaces e1-hello. The guard and backups mitigate it, but a combined
+   launcher is the real fix and is unscoped.
+4. **Version drift.** The release string appears in the CLI constant,
+   `/healthz`, the README and the notes; the plan wires one source to avoid the
+   TXT/health mismatch.
+
+## 11. Implementation plan
+
+### 11.1 Sequencing
+
+| Phase | Goal | Depends on |
+|---|---|---|
+| P0 | dependency + licence baseline | — |
+| P1 | `mdns` configuration | P0 |
+| P2 | `internal/mdns` advertiser + `serve` hook | P1 |
+| P3 | `e1ctl discover` + docs + version | P1, P2 |
+| P4 | pen module and `browse` | P0 |
+| P5 | pen `serve` backend | P4 |
+| P6 | QML + menu + install scripts | P5 |
+| P7 | end-to-end verification | P3, P6 |
+| P8 | direction B (optional) | P3 |
+
+Milestones map as M1a≈P1–P2, M1b≈P3, M2≈P4, M3≈P5–P6, M4≈P8.
+
+### 11.2 P0 — dependency and licences
+
+1. `go get github.com/grandcat/zeroconf@v1.0.0`.
+2. `go get github.com/miekg/dns@v1.1.60 golang.org/x/net@latest
+   golang.org/x/sys@latest`, then `go mod tidy`.
+3. Record the final module set in `THIRD_PARTY_LICENSES.md`; mark
+   `pkg/errors` graph-only and `x/mod`/`x/sync`/`x/tools` indirect-not-linked.
+   Verify each licence from the module `LICENSE` file.
+4. `go build ./... && go test ./...`.
+
+Done: `go mod tidy` is clean, licences match the final `go.mod`, no code
+changes yet.
+
+### 11.3 P1 — configuration
+
+1. `internal/config/config.go`: add `MDNS MDNS \`yaml:"mdns"\`` to `Config`;
+   define `MDNS` (`Enabled bool`, `Service`, `Instance`, `Domain`,
+   `Interface string`, `IPv6 bool`, `TXT map[string]string`).
+2. Defaults: `false`, `_e1ctl._tcp`, `local.`, `""`, `""`, `false`, `nil`.
+3. `applyEnv`: `E1CTL_MDNS_ENABLED` (`strconv.ParseBool`),
+   `E1CTL_MDNS_SERVICE`, `E1CTL_MDNS_INSTANCE`, `E1CTL_MDNS_DOMAIN`,
+   `E1CTL_MDNS_INTERFACE`, `E1CTL_MDNS_IPV6`.
+4. `Validate`: service `^_[^_]+\._(tcp|udp)$`; domain `local.` (accept
+   `local`); instance non-empty after defaulting and ≤63 bytes; TXT keys
+   non-empty and without `=`; TXT values ≤255 bytes.
+5. Tests in `internal/config/config_test.go`; document the section in
+   `config.example.yaml`.
+
+Done: `go test ./internal/config`; the example config parses.
+
+### 11.4 P2 — `internal/mdns` and the `serve` hook
+
+1. `internal/mdns/mdns.go`:
+   - `Advertiser` as in §3.3, plus `ShouldAdvertise`;
+   - package var `registerProxy = zeroconf.RegisterProxy`;
+   - pure helpers `chooseAddrs`, `chooseInstance`, `buildTXT`, `bareHost`,
+     `isAdvertisableIP`, and an `ifaceAddr` slice type.
+2. `internal/mdns/mdns_test.go`: the truth table, `chooseAddrs` cases,
+   `buildTXT` limits, `Start` with a stubbed `registerProxy`, double
+   `Shutdown`.
+3. `internal/server/server.go`: add `type Advertiser interface {
+   Start(net.Addr) error; Shutdown() }`, an `adv` field and `SetAdvertiser`;
+   refactor `Run` to `net.Listen` → `adv.Start(ln.Addr())` → `srv.Serve(ln)`,
+   with advertiser shutdown on both exit paths.
+4. `internal/cli/serve.go`: `srv.SetAdvertiser(mdns.NewAdvertiser(a.Config,
+   Version, logger))`.
+5. `internal/version/version.go` with `const Version = "0.2.0"`; use it in
+   `cli/version.go` and `server.health`.
+6. `internal/server/server_test.go`: fake advertiser test.
+
+Done: `go test ./...`; a LAN `e1ctl serve` advertises, loopback stays silent,
+`--addr :0` advertises the chosen port.
+
+### 11.5 P3 — `e1ctl discover` and docs
+
+1. `internal/cli/discover.go`: flags `--service`, `--domain`, `--interface`,
+   `--timeout` (default 5s); load config only; fresh resolver; drain; dedupe;
+   DTO + table/JSON.
+2. Factor `dedupe` and the formatter for tests; add `discover_test.go`.
+3. Docs: `README.md` §2.5, §3.1, §3.2, §6; `config.example.yaml` already done
+   in P1.
+4. Confirm the release is `0.2.0` through `internal/version` (set in P2);
+   update README §2.6 and the notes' version line.
+5. Final `THIRD_PARTY_LICENSES.md` pass.
+
+Done: `e1ctl discover` sees its own advertisement; `--json` parses; docs are
+updated.
+
+### 11.6 P4 — pen module and `browse`
+
+1. `examples/e1-discovery/discover/go.mod` (module `e1discovery`) with the
+   same dependency set as P0.
+2. `main.go` with `browse`/`serve`; shared env-based config.
+3. `browser.go`: `browse(ctx, service, domain, iface, timeout) ([]Host,
+   error)`; fresh resolver per call; `SelectIPTraffic(IPv4)`;
+   `SelectIfaces` for `wlan0`.
+4. `browse` output: table or `--json`; exit 0 when empty; exit 1 on resolver
+   error.
+5. Tests for same-subnet selection and formatting.
+6. Build check: `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath
+   -ldflags "-s -w" -o discover-arm64 .`; confirm static aarch64, ~3.4 MB.
+
+Done: `adb shell discover-arm64 browse` lists the host on an associated LAN
+(the P7 step-2 risk).
+
+### 11.7 P5 — pen `serve` backend
+
+1. `client.go`: `health`, `sync`, `job`; token read per request from
+   `E1DISCOVERY_TOKEN_FILE`; 2 s timeout; never log the token.
+2. `hosts.go`: `/hosts` with fresh browse (1.5 s), same-subnet `addr`,
+   parallel health probes, `wifi.up/addrs`; cache under a mutex.
+3. `serve.go`: `GET /health`, `POST /9`, `GET /hosts`, `POST /sync`
+   (index/addr, optional body, record job→host), `GET /jobs/<id>` (map with
+   1 h expiry).
+4. Tests with `httptest` and a stubbable browse function.
+
+Done: nested-module tests pass; `/hosts` returns the host on the pen.
+
+### 11.8 P6 — QML, menu, install
+
+1. `Hosts.qml`: 320×320; Wi-Fi banner; host rows with instance/host/addr/
+   version/health; per-row **Sync**; poll `/hosts` every 3 s; poll
+   `/jobs/<id>`; error states.
+2. `router.sh`, `launch.sh`, `tools/make_icon.py`, `tools/patch_menu.py`
+   (funcId 9, port 8768, discovery icon).
+3. `install.sh`: build; coexistence guard (`FORCE=1`); pull/verify/patch stock
+   SHA-256; back up previous overrides under
+   `examples/e1-discovery/backup-<timestamp>/`; push files; write the token
+   (`E1CTL_DISCOVERY_TOKEN` or `--token-file`) mode 0600; `RESTART=1`;
+   `MDNS_POWER_SAVE_OFF=1`; verify hashes/processes.
+4. `uninstall.sh`: kill processes; remove overrides/marker; `PURGE=1` removes
+   the app dir and token; leave backups for manual restore.
+5. `examples/e1-discovery/README.md`.
+
+Done: funcId 9 opens the page; **Sync** returns a job id; rollback restores
+stock; the coexistence guard refuses.
+
+### 11.9 P7 — end-to-end verification
+
+Run §4.8 steps 1–5 and record the results in the example README and this note.
+Add a Makefile target for the nested module tests if desired.
+
+### 11.10 P8 — direction B (optional, unscheduled)
+
+`discover-arm64 advertise` from the boot hook, `_e1pen._tcp` with `serial`,
+`model=E1`, `adb=5555`; `e1ctl discover --service _e1pen._tcp`. Needs adbd on
+TCP 5555 via the functionfs workaround (note 03 §5).
+
+## 12. Sources
 
 This repository: `internal/config/config.go:42-65,142-183,185-235,257-267`
 (config), `internal/server/server.go:94-116,168-209` (auth and run),
