@@ -15,12 +15,15 @@ deliberately out of scope.
 | [02-omarchy-plugin-design.md](02-omarchy-plugin-design.md) | Design for an Omarchy shell plugin (bar widget + panel) that drives `e1ctl` |
 | [03-wifi-capabilities.md](03-wifi-capabilities.md) | What the pen can do over Wi-Fi: stock cloud status, the bundled OSS uploader and mailbox protocol, adb-over-Wi-Fi, and options for a Linux client |
 | [04-qianwen-speech-long-audio.md](04-qianwen-speech-long-audio.md) | 千问AI平台 TTS/STT APIs and a brainstorm for transcribing/synthesising hour-long E1 recordings |
+| [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built scripts/binaries on the pen: Buildroot/glibc facts from a live probe, static-binary and boot-hook recipes, Debian chroot and native-menu integration from external projects |
 
 Reading order: 01, then 02. Note 02 depends on the API facts in 01. Note 03
 is standalone research toward a possible Wi-Fi path; it uses external upstream
 and news sources, not just this repository. Note 04 is standalone research
 toward possible cloud speech features; it uses the platform’s documentation,
-not live API calls.
+not live API calls. Note 05 is standalone research toward running our own
+software on the pen; it mixes a live probe of this unit with external project
+documentation.
 
 ## Conventions
 

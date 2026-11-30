@@ -131,9 +131,12 @@ local store to avoid downloading what USB already copied.
    USB and then `adb connect <ip>:5555`; every existing `e1ctl` command would
    work unchanged over the LAN ([ADB over Wi-Fi](https://developer.android.com/tools/adb#connect-over-network)).
    The E1 is not Android — it is a Rockchip Buildroot system that runs adbd —
-   so whether this build honours `adb tcpip` is **unverified**. The channel is
-   unencrypted and exposes adbd to the network; enable it only on a trusted LAN
-   and turn it off afterwards.
+   so this was **unverified** for a while. A live probe on 2026-11-30 showed
+   `adb tcpip 5555` is honoured (adbd restarts in TCP mode and drops USB until
+   `adb usb`); the actual Wi-Fi connect was still not tested because the pen
+   had no association. See note 05 §3. The channel is unencrypted and exposes
+   adbd to the network; enable it only on a trusted LAN and turn it off
+   afterwards.
 4. **No push channel.** The pen cannot notify the host directly; the host polls
    OSS (or adds OSS event notifications/Function Compute, which is a larger
    design).
