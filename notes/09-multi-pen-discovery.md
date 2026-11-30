@@ -489,6 +489,16 @@ Top risks, in order:
 | plugin QML | selector appears only for >1 pen; single-pen layout unchanged |
 | manual | one USB pen + one network pen listed; selecting each syncs only that pen |
 
+### 12.8 Status
+
+- **P0 — implemented** (`8ef3422`): schema v2 with a versioned, idempotent
+  migration (`internal/store/migrate.go`) adding `jobs.device` and the
+  `devices` registry columns; `handleSync` resolves the pen before creating the
+  job and returns 404 for an unknown `device`; `adb.Connect`, `adb.Disconnect`
+  and `adb.WaitDevice`; the `pen` config section with `E1CTL_PEN_*` overrides.
+  Tests cover the migration (old-schema fixture, reopen), job-device round-trip,
+  the adb helpers against a fake adb, and the config defaults/env/YAML/validate.
+
 ## 13. Sources
 
 This repository: `internal/e1/detect.go:28-115` (list/probe/pick),
