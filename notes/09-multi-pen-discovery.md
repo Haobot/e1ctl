@@ -364,7 +364,132 @@ response? No — the job needs it (see §4.6).
 | M3 | `Job.device` + plugin multi-pen selector, per-pen status/sync/jobs | two pens (one USB, one network) are listed; selecting each shows its own state and syncs only that pen |
 | M4 | SN-keyed reconnect, allowlist, persistence after reboot | a network pen that changes IP is reconnected by SN; unknown advertisers are ignored |
 
-## 11. Sources
+## 11. Deep review (2026-11-30)
+
+A first pass read the design against the current tree (store schema, server,
+plugin) and the note 08 archive. Findings, with the disposition now reflected
+in §12:
+
+| Finding | Disposition |
+|---|---|
+| `internal/store` has **no migration framework**: `Open` only runs `CREATE TABLE IF NOT EXISTS` (`store.go:83-149`). Editing the schema string does not add `jobs.device` or registry columns to an existing database | add a schema version + idempotent `ALTER TABLE` migration (§12 P0) |
+| `handleSync` creates the job **before** the worker resolves the pen, so `Job.device` would be empty when `body.Device` is empty | resolve the pen first, then create the job with the resolved serial (§12 P0) |
+| `e1.List` probes every adb serial with a 20 s shell timeout; polling it for the registry is too slow for a 15 s UI refresh | poll `adb devices` cheaply, probe only new/changed serials, cache results (§12 P2) |
+| `adb connect` is not synchronous: the device can appear `offline` before `device` | connect → wait → probe with a timeout; handle `already connected` (§12 P0/P2) |
+| A network pen's adb serial (`ip:5555`) changes on DHCP; keying the registry on it would look like a new pen every lease change | key the registry on the product SN, map SN → last addr, reconnect (§12 P2/P4) |
+| The functionfs workaround that enables adbd TCP 5555 unmounts the USB adb function, so a pen cannot be USB-adb and TCP-adb at once | `advertise` detects the USB state and skips or warns; a USB pen and a network pen are different devices (§12 P1) |
+| mDNS TXT is unauthenticated, so `pen.allow` by SN can be spoofed, and `adb connect` is root over plaintext | keep auto-connect opt-in; treat the first connection as an approval and notify (§12 P4) |
+| `/v1/pens/events` adds a second SSE connection next to `/v1/events` | fold pen events into `/v1/events` with `kind: pen-*` instead (§12 P2) |
+| The plugin mirrors one `status`/`jobs` into `Panel.qml`, and many derived properties read `panel.status` | the selector swaps `panel.status`; audit `deviceTitle`, `deviceSubtitle`, `deviceChips`, `summaryStats` (§12 P3) |
+| `BarWidget.refresh()` only guards `statusProc`/`jobsProc`; a new `pensProc` must join the guard and `refreshPending` | update the guard set (§12 P3) |
+| `/v1/devices` (live adb probe) and `/v1/pens` (registry with unreachable entries) overlap | keep `/v1/devices` unchanged for compatibility; `/v1/pens` is the registry (§12 P2) |
+| The store's `devices.name` is the audio-folder name (`搜狗E1`), not a display name | the registry's `name` is the mDNS hostname; do not reuse `devices.name` for display (§12 P2) |
+| The server does not enforce a single sync; two `POST /v1/sync` calls run concurrently | the plugin serialises per device; a server-side lock is later hardening (§12 P4) |
+| `e1ctl pens` "direct browse when the server is down" needs config + resolver plumbing | `e1ctl pens` reads the server; a direct browse stays a debug command (§12 P2) |
+| The note had no test plan | add tests for migration, registry identity, `pendisco` (stubbed) and plugin `Model.js` (§12 P0–P3) |
+
+Top risks, in order:
+
+1. **Store migration is the hidden prerequisite** for per-pen jobs; without a
+   framework, `Job.device` cannot ship safely.
+2. **Identity across DHCP** is the difference between "multiple pens" and a
+   pen that flickers in and out.
+3. **USB-vs-TCP adbd** on the same pen limits which pens can be
+   network-discovered while also plugged in.
+4. **The 1161-line panel mirrors one status**; the selector must be introduced
+   without regressing the single-pen path.
+
+## 12. Implementation plan
+
+### 12.1 Sequencing
+
+| Phase | Goal | Depends on |
+|---|---|---|
+| P0 | store migration + `Job.device` + adb connect helper + `pen` config | — |
+| P1 | pen advertiser (`advertise`) + adbd TCP 5555 | P0 |
+| P2 | host `pendisco` + registry + `/v1/pens` + CLI | P0 |
+| P3 | plugin multi-pen selector and per-pen sync | P2 |
+| P4 | SN-keyed reconnect, allowlist/approval, per-device queue | P2, P3 |
+
+### 12.2 P0 — foundations
+
+1. `internal/store`: add a schema version in `meta` and an idempotent
+   migration; add `jobs.device`, and `devices.transport`, `devices.addr`,
+   `devices.connected` (or a separate `pens` table). `CreateJob` takes the
+   serial; `ListJobs`/`Job` return it.
+2. `internal/server`: `handleSync` resolves the pen (`e1.PickWith`) before
+   `CreateJob`, stores the resolved serial, and `/v1/jobs` includes `device`.
+   Reject a sync whose `device` is unknown (404) instead of silently falling
+   back to the first pen.
+3. `internal/adb`: `Connect(ctx, addr)`, `Disconnect(ctx, addr)` and
+   `WaitDevice(ctx, serial, timeout)` (poll `Devices` for state `device`).
+4. `internal/config`: `Pen` struct, `pen` section, defaults, `E1CTL_PEN_*`,
+   `Validate`.
+5. Tests: migrate an old-schema fixture; job-device round-trip; the adb helpers
+   against `testdata/fakeadb`.
+
+### 12.3 P1 — pen advertiser
+
+1. `examples/e1-discovery/discover/advertise.go`: read the SN from
+   `/proc/cmdline`; ensure adbd TCP 5555 (functionfs workaround) unless USB adb
+   is active; `RegisterProxy` with `serial`, `model=E1`, `adb=5555`, `name`,
+   `version`.
+2. `main.go`: an `advertise` subcommand with `E1DISCOVERY_ADVERTISE_IFACE` and
+   `E1DISCOVERY_ADVERTISE_ADB_PORT`.
+3. Boot hook: append a start line to `auto_reboot.sh` (note 05 §3), keeping it
+   in its own file so e1ctl's hook overwrite does not lose it.
+4. Tests: TXT builder and the USB/TCP guard as pure functions.
+
+### 12.4 P2 — host discovery
+
+1. `internal/pendisco/pendisco.go`: one long-lived resolver with a single
+   `Browse`, TXT parsing, an SN-keyed registry, stubbable `browseFn`/`connectFn`,
+   and TTL expiry.
+2. `internal/server`: a `PenDiscoverer` interface (`Start(ctx) error; Stop()`)
+   and `SetPenDiscoverer`; start/stop in `Run`; `/v1/pens`, connect/forget, and
+   pen events folded into `/v1/events` (`kind: pen-added`, `pen-removed`,
+   `pen-reachable`).
+3. `internal/cli`: `e1ctl pens` (`--json`) and `e1ctl connect <addr>`;
+   `discover --service _e1pen._tcp` already works for debugging.
+4. `internal/cli/serve.go`: build and attach the discoverer.
+5. Tests: registry identity/reconnect, dedupe, expiry, connect flow with stubs;
+   server route tests.
+
+### 12.5 P3 — plugin
+
+1. `Api.js`: `pensPath`, `penConnectPath`, `parsePens`.
+2. `Model.js`: `penTransportKey`, `reachablePens`, `selectPen`,
+   `jobsForDevice`, `aggregateState`, and an `unreachable` reason.
+3. `BarWidget.qml`: add `pensProc` to the refresh guard; `pens`,
+   `selectedSerial`, `statusBySerial`; selection IPC; aggregate tooltip; sync
+   posts the selection.
+4. `Panel.qml`: a selector row when `pens.length > 1`; derived properties keep
+   reading `panel.status`; unreachable pens disable **Sync**.
+5. `manifest.json` + `i18n/{en,zh-CN}.json`; `node --test` for `Model.js`/`Api.js`
+   and `omarchy plugin validate` for the QML.
+
+### 12.6 P4 — hardening
+
+- SN-keyed reconnect from the store; `pen.allow` + a first-connect approval
+  notification; a per-device sync lock; battery-aware advertising; fold pen
+  events into `/v1/events`.
+
+### 12.7 Test plan
+
+| Test | Covers |
+|---|---|
+| store migration | old schema gains `jobs.device` and registry columns; idempotent |
+| job device | `POST /v1/sync` stores the resolved serial; `/v1/jobs` filters |
+| adb helpers | connect/disconnect/wait against the fake adb |
+| `pendisco` registry | SN identity, dedupe, reconnect after addr change, expiry |
+| `pendisco` connect | stubbed `adb connect` success/`already connected`/timeout |
+| `/v1/pens` routes | list/get/connect/forget, unknown serial, auth |
+| pen `advertise` | TXT builder, USB/TCP guard, static arm64 build |
+| plugin `Model.js` | selection fallback, per-device jobs, aggregate state |
+| plugin QML | selector appears only for >1 pen; single-pen layout unchanged |
+| manual | one USB pen + one network pen listed; selecting each syncs only that pen |
+
+## 13. Sources
 
 This repository: `internal/e1/detect.go:28-115` (list/probe/pick),
 `internal/e1/types.go:24-38` (Device), `internal/server/server.go:53-70`
