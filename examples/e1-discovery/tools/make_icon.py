@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the e1-hello menu icon without any image dependencies.
+"""Generate the e1-discovery menu icon without any image dependencies.
 
-Writes a 96x96 RGB PNG: dark-blue background, white disc, blue “H”.
+Writes a 96x96 RGB PNG: dark-blue background, white disc, blue glyph.
 """
 import struct
 import sys
@@ -21,7 +21,7 @@ def main() -> None:
             r, g, b = BG
             if dx * dx + dy * dy <= 34 * 34:
                 r, g, b = FG
-                # Blue H inside the disc.
+                # Blue glyph inside the disc.
                 in_left = 38 <= x <= 44 and 30 <= y <= 66
                 in_right = 52 <= x <= 58 and 30 <= y <= 66
                 in_bar = 38 <= x <= 58 and 44 <= y <= 52
