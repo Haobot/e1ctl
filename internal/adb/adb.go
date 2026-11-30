@@ -167,6 +167,62 @@ func (c *Client) Devices(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// Connect runs `adb connect addr` and returns nil on success or when the
+// device was already connected. `adb connect` is asynchronous: it returns
+// before the device is usable, so callers that need a ready device should
+// follow with WaitDevice.
+func (c *Client) Connect(ctx context.Context, addr string) (Result, error) {
+	res, err := c.RunTimeout(ctx, 30*time.Second, "connect", addr)
+	if err != nil {
+		return res, fmt.Errorf("adb connect %s: %w", addr, err)
+	}
+	msg := strings.ToLower(strings.TrimSpace(res.Out))
+	switch {
+	case strings.Contains(msg, "already connected"):
+		return res, nil
+	case res.Code != 0 || strings.Contains(msg, "failed") || strings.Contains(msg, "unable") || strings.Contains(msg, "cannot connect"):
+		return res, fmt.Errorf("adb connect %s: %s", addr, strings.TrimSpace(res.Out))
+	}
+	return res, nil
+}
+
+// Disconnect runs `adb disconnect`, for one addr or for all when addr is empty.
+func (c *Client) Disconnect(ctx context.Context, addr string) (Result, error) {
+	args := []string{"disconnect"}
+	if addr != "" {
+		args = append(args, addr)
+	}
+	return c.RunTimeout(ctx, 15*time.Second, args...)
+}
+
+// WaitDevice polls `adb devices` until serial is in state "device" or the
+// timeout expires. It exists because `adb connect` returns before the device
+// is ready.
+func (c *Client) WaitDevice(ctx context.Context, serial string, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		serials, err := c.Devices(ctx)
+		if err == nil {
+			for _, s := range serials {
+				if s == serial {
+					return nil
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("device %s did not come online within %s", serial, timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
 // Shell runs one shell command on the device. The command is a single argv
 // element (adb joins its own argv with spaces), so no host-side quoting is
 // involved.

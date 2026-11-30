@@ -49,6 +49,19 @@ mdns:
   ipv6: false             # advertise/resolve IPv4 only by default
   txt: {}                 # extra TXT pairs; built-ins win
 
+# Network-pen discovery. Off by default. When enabled, `e1ctl serve` browses
+# _e1pen._tcp and lists the pens it finds in /v1/pens. auto_connect is a
+# separate switch because `adb connect` is unencrypted root on the LAN.
+pen:
+  enabled: false
+  service: _e1pen._tcp
+  domain: local.
+  interface: ""           # empty = default-route interface
+  auto_connect: false
+  connect_timeout: 5s
+  allow: []               # optional SN allowlist; empty = every advertiser
+  ttl: 1h                 # forget a network pen after this silence
+
 store_path: ~/.local/share/e1ctl/e1.db
 log_level: info
 

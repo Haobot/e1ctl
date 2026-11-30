@@ -196,6 +196,9 @@ func TestSyncEndpointIsAsync(t *testing.T) {
 			if j.State != store.JobDone && j.State != store.JobFailed {
 				t.Errorf("job state = %q", j.State)
 			}
+			if j.Device != "fake-e1-0001" {
+				t.Errorf("job device = %q, want fake-e1-0001", j.Device)
+			}
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -235,11 +238,23 @@ func TestSyncEndpointCopies(t *testing.T) {
 	}
 }
 
+func TestSyncUnknownDeviceIs404(t *testing.T) {
+	cfg := config.Default()
+	s, _ := testServer(t, cfg)
+	h := s.Handler()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodPost, "/v1/sync", strings.NewReader(`{"device":"nope"}`)))
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("sync unknown device = %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 func TestJobsEndpoint(t *testing.T) {
 	cfg := config.Default()
 	s, st := testServer(t, cfg)
 	ctx := context.Background()
-	_ = st.CreateJob(ctx, "job-1")
+	_ = st.CreateJob(ctx, "job-1", "fake-e1-0001")
 	_ = st.FinishJob(ctx, "job-1", store.JobDone, "")
 	h := s.Handler()
 
@@ -250,6 +265,10 @@ func TestJobsEndpoint(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), "job-1") {
 		t.Errorf("jobs body = %s", rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"device"`) ||
+		!strings.Contains(rr.Body.String(), "fake-e1-0001") {
+		t.Errorf("jobs body lacks device: %s", rr.Body.String())
 	}
 
 	rr = httptest.NewRecorder()

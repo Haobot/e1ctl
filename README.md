@@ -166,6 +166,10 @@ To sync once at boot instead of serving, replace `ExecStart` with
   browses the same service from the host. The pen must be able to reach the
   API port, so open it in the host firewall (for example
   `sudo ufw allow 8787/tcp`).
+- **Network-pen discovery is opt-in.** With `pen.enabled: true`, `e1ctl serve`
+  browses `_e1pen._tcp` and lists the pens it finds in `/v1/pens`.
+  `pen.auto_connect` is a separate switch: `adb connect` is unencrypted root on
+  the LAN, so it defaults off and `pen.allow` can restrict it to known serials.
 
 ### 2.6 Omarchy shell plugin
 
@@ -247,6 +251,14 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `mdns.interface` | `""` | interface to advertise on; empty = default route |
 | `mdns.ipv6` | `false` | also advertise/resolve IPv6 |
 | `mdns.txt` | `{}` | extra TXT pairs; `path`, `version`, `auth` are built-in |
+| `pen.enabled` | `false` | browse `_e1pen._tcp` from `e1ctl serve` |
+| `pen.service` | `_e1pen._tcp` | DNS-SD service type |
+| `pen.domain` | `local.` | DNS-SD domain |
+| `pen.interface` | `""` | interface to browse on; empty = default route |
+| `pen.auto_connect` | `false` | `adb connect` newly seen network pens |
+| `pen.connect_timeout` | `5s` | wait for a network pen to come online |
+| `pen.allow` | `[]` | optional SN allowlist; empty = every advertiser |
+| `pen.ttl` | `1h` | forget a network pen after this silence |
 | `store_path` | `~/.local/share/e1ctl/e1.db` | SQLite state |
 | `log_level` | `info` | debug/info/warn/error |
 | `pull_timeout` | `1800s` | one file pull |
@@ -281,6 +293,13 @@ Every key has an `E1CTL_*` equivalent; the environment wins:
 | `E1CTL_MDNS_DOMAIN` | `mdns.domain` |
 | `E1CTL_MDNS_INTERFACE` | `mdns.interface` |
 | `E1CTL_MDNS_IPV6` | `mdns.ipv6` (`true`/`false`) |
+| `E1CTL_PEN_ENABLED` | `pen.enabled` (`true`/`false`) |
+| `E1CTL_PEN_SERVICE` | `pen.service` |
+| `E1CTL_PEN_DOMAIN` | `pen.domain` |
+| `E1CTL_PEN_INTERFACE` | `pen.interface` |
+| `E1CTL_PEN_AUTO_CONNECT` | `pen.auto_connect` (`true`/`false`) |
+| `E1CTL_PEN_CONNECT_TIMEOUT` | `pen.connect_timeout` (duration) |
+| `E1CTL_PEN_TTL` | `pen.ttl` (duration) |
 | `E1CTL_CONFIG` | config file path |
 | `E1CTL_OSS_ENDPOINT`, `E1CTL_OSS_BUCKET`, `E1CTL_OSS_KEY_ID`, `E1CTL_OSS_KEY_SECRET` | uploader credentials |
 | `E1CTL_OSS_FILE` | read those credentials from a `0600` JSON file instead |

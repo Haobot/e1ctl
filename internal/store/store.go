@@ -56,9 +56,11 @@ type Recording struct {
 	Updated       time.Time
 }
 
-// Job is one sync job.
+// Job is one sync job. Device is the adb serial of the pen it belongs to; it is
+// empty for jobs created before the multi-pen work.
 type Job struct {
 	ID       string
+	Device   string `json:"device,omitempty"`
 	State    string
 	Error    string
 	Created  time.Time
@@ -66,11 +68,17 @@ type Job struct {
 	Finished *time.Time
 }
 
-// Device is a known pen.
+// Device is a known pen. Transport is usb or network; Addr is the ip:port a
+// network pen last advertised, and Connected reports whether adb currently
+// sees it.
 type Device struct {
 	Serial    string
 	SN        string
 	Name      string
+	Model     string
+	Transport string
+	Addr      string
+	Connected bool
 	FirstSeen time.Time
 	LastSeen  time.Time
 }
@@ -141,11 +149,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, fmt.Errorf("opening store: %w", err)
 	}
 	db.SetMaxOpenConns(1) // SQLite writes serialise; one connection keeps it simple
-	if _, err := db.ExecContext(ctx, schema); err != nil {
+	st := &Store{db: db}
+	if err := st.migrate(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("creating store schema: %w", err)
+		return nil, err
 	}
-	return &Store{db: db}, nil
+	return st, nil
 }
 
 // Close releases the database.
@@ -179,24 +188,28 @@ func (s *Store) UpsertDevice(ctx context.Context, d Device) error {
 		d.FirstSeen = now
 	}
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO devices(serial, sn, name, first_seen, last_seen) VALUES(?,?,?,?,?)
-ON CONFLICT(serial) DO UPDATE SET sn=excluded.sn, name=excluded.name, last_seen=excluded.last_seen`,
-		d.Serial, d.SN, d.Name, fmtTime(d.FirstSeen), fmtTime(now))
+INSERT INTO devices(serial, sn, name, model, transport, addr, connected, first_seen, last_seen)
+VALUES(?,?,?,?,?,?,?,?,?)
+ON CONFLICT(serial) DO UPDATE SET sn=excluded.sn, name=excluded.name, model=excluded.model,
+  transport=excluded.transport, addr=excluded.addr, connected=excluded.connected, last_seen=excluded.last_seen`,
+		d.Serial, d.SN, d.Name, d.Model, d.Transport, d.Addr, boolInt(d.Connected), fmtTime(d.FirstSeen), fmtTime(now))
 	return err
 }
 
 // GetDevice returns a known pen.
 func (s *Store) GetDevice(ctx context.Context, serial string) (Device, bool, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT serial, ifnull(sn,''), ifnull(name,''), ifnull(first_seen,''), ifnull(last_seen,'') FROM devices WHERE serial=?`, serial)
+	row := s.db.QueryRowContext(ctx, `SELECT serial, ifnull(sn,''), ifnull(name,''), ifnull(model,''), ifnull(transport,''), ifnull(addr,''), ifnull(connected,0), ifnull(first_seen,''), ifnull(last_seen,'') FROM devices WHERE serial=?`, serial)
 	var d Device
 	var firstSeen, lastSeen string
-	err := row.Scan(&d.Serial, &d.SN, &d.Name, &firstSeen, &lastSeen)
+	var connected int
+	err := row.Scan(&d.Serial, &d.SN, &d.Name, &d.Model, &d.Transport, &d.Addr, &connected, &firstSeen, &lastSeen)
 	if err == sql.ErrNoRows {
 		return Device{}, false, nil
 	}
 	if err != nil {
 		return Device{}, false, err
 	}
+	d.Connected = connected != 0
 	d.FirstSeen = parseTime(firstSeen)
 	d.LastSeen = parseTime(lastSeen)
 	return d, true, nil
@@ -388,12 +401,12 @@ func (s *Store) CountSet(ctx context.Context, serial, kind string) (int, error) 
 	return n, err
 }
 
-// CreateJob inserts a new job in the running state.
-func (s *Store) CreateJob(ctx context.Context, id string) error {
+// CreateJob inserts a new job in the running state for a pen.
+func (s *Store) CreateJob(ctx context.Context, id, device string) error {
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO jobs(id, state, error, created, updated) VALUES(?,?,?,?,?)`,
-		id, JobRunning, "", fmtTime(now), fmtTime(now))
+		`INSERT INTO jobs(id, device, state, error, created, updated) VALUES(?,?,?,?,?,?)`,
+		id, device, JobRunning, "", fmtTime(now), fmtTime(now))
 	return err
 }
 
@@ -408,10 +421,10 @@ func (s *Store) FinishJob(ctx context.Context, id, state, jobErr string) error {
 
 // Job looks one up.
 func (s *Store) Job(ctx context.Context, id string) (Job, bool, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id, ifnull(state,''), ifnull(error,''), ifnull(created,''), ifnull(updated,''), ifnull(finished,'') FROM jobs WHERE id=?`, id)
+	row := s.db.QueryRowContext(ctx, `SELECT id, ifnull(device,''), ifnull(state,''), ifnull(error,''), ifnull(created,''), ifnull(updated,''), ifnull(finished,'') FROM jobs WHERE id=?`, id)
 	var j Job
 	var created, updated, finished string
-	err := row.Scan(&j.ID, &j.State, &j.Error, &created, &updated, &finished)
+	err := row.Scan(&j.ID, &j.Device, &j.State, &j.Error, &created, &updated, &finished)
 	if err == sql.ErrNoRows {
 		return Job{}, false, nil
 	}
@@ -429,7 +442,7 @@ func (s *Store) Job(ctx context.Context, id string) (Job, bool, error) {
 
 // ListJobs returns jobs newest first.
 func (s *Store) ListJobs(ctx context.Context, limit int) ([]Job, error) {
-	q := `SELECT id, ifnull(state,''), ifnull(error,''), ifnull(created,''), ifnull(updated,''), ifnull(finished,'') FROM jobs ORDER BY created DESC`
+	q := `SELECT id, ifnull(device,''), ifnull(state,''), ifnull(error,''), ifnull(created,''), ifnull(updated,''), ifnull(finished,'') FROM jobs ORDER BY created DESC`
 	if limit > 0 {
 		q += fmt.Sprintf(` LIMIT %d`, limit)
 	}
@@ -442,7 +455,7 @@ func (s *Store) ListJobs(ctx context.Context, limit int) ([]Job, error) {
 	for rows.Next() {
 		var j Job
 		var created, updated, finished string
-		if err := rows.Scan(&j.ID, &j.State, &j.Error, &created, &updated, &finished); err != nil {
+		if err := rows.Scan(&j.ID, &j.Device, &j.State, &j.Error, &created, &updated, &finished); err != nil {
 			return nil, err
 		}
 		j.Created = parseTime(created)

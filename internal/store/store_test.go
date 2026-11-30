@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -107,7 +108,7 @@ func TestJobs(t *testing.T) {
 	ctx := context.Background()
 	st := openTestStore(t)
 	id := "e1:sn:/mnt/sdcard/a.wav"
-	if err := st.CreateJob(ctx, id); err != nil {
+	if err := st.CreateJob(ctx, id, "sn"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.FinishJob(ctx, id, JobDone, ""); err != nil {
@@ -120,9 +121,102 @@ func TestJobs(t *testing.T) {
 	if j.State != JobDone || j.Finished == nil {
 		t.Errorf("job = %+v", j)
 	}
+	if j.Device != "sn" {
+		t.Errorf("job device = %q, want sn", j.Device)
+	}
 	jobs, err := st.ListJobs(ctx, 10)
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("ListJobs = %d (%v)", len(jobs), err)
+	}
+	if jobs[0].Device != "sn" {
+		t.Errorf("ListJobs device = %q, want sn", jobs[0].Device)
+	}
+}
+
+func TestMigrationFromV1(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(schema); err != nil {
+		t.Fatalf("old schema: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO devices(serial, sn, name, first_seen, last_seen) VALUES('s1','sn1','n','x','y')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO jobs(id, state, error, created, updated) VALUES('j1','done','','x','y')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ table, name string }{
+		{"jobs", "device"},
+		{"devices", "transport"},
+		{"devices", "addr"},
+		{"devices", "model"},
+		{"devices", "connected"},
+	} {
+		has, err := st.hasColumn(ctx, c.table, c.name)
+		if err != nil || !has {
+			t.Errorf("column %s.%s present = %v (%v)", c.table, c.name, has, err)
+		}
+	}
+	if v, err := st.schemaVersion(ctx); err != nil || v != currentSchemaVersion {
+		t.Errorf("schema version = %d (%v), want %d", v, err, currentSchemaVersion)
+	}
+	j, ok, err := st.Job(ctx, "j1")
+	if err != nil || !ok {
+		t.Fatalf("old job = %v (%v)", ok, err)
+	}
+	if j.Device != "" {
+		t.Errorf("old job device = %q, want empty", j.Device)
+	}
+	d, ok, err := st.GetDevice(ctx, "s1")
+	if err != nil || !ok || d.SN != "sn1" || d.Transport != "" || d.Connected {
+		t.Errorf("old device = %+v (%v, %v)", d, ok, err)
+	}
+
+	// Reopening is a no-op, not a second migration.
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = Open(ctx, path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer st.Close()
+	if v, _ := st.schemaVersion(ctx); v != currentSchemaVersion {
+		t.Errorf("schema version after reopen = %d", v)
+	}
+}
+
+func TestFreshStoreIsCurrent(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	if v, err := st.schemaVersion(ctx); err != nil || v != currentSchemaVersion {
+		t.Errorf("fresh schema version = %d (%v), want %d", v, err, currentSchemaVersion)
+	}
+	// The new columns round-trip.
+	if err := st.UpsertDevice(ctx, Device{
+		Serial: "n1", SN: "sn1", Name: "pen", Model: "E1",
+		Transport: "network", Addr: "192.168.1.5:5555", Connected: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d, ok, err := st.GetDevice(ctx, "n1")
+	if err != nil || !ok {
+		t.Fatalf("GetDevice = %v (%v)", ok, err)
+	}
+	if d.Transport != "network" || d.Addr != "192.168.1.5:5555" || !d.Connected || d.Model != "E1" {
+		t.Errorf("device = %+v", d)
 	}
 }
 

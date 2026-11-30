@@ -394,8 +394,23 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
+	// Resolve the pen before creating the job so the job records which pen it
+	// belongs to. A device that is named but absent is a client error (404);
+	// no device at all is an environment problem (502).
+	d, err := e1.PickWith(r.Context(), s.adb, body.Device, e1.ClockPolicy{
+		Enabled:  s.cfg.SyncClock,
+		MaxDrift: s.cfg.ClockMaxDrift.Duration(),
+	})
+	if err != nil {
+		if body.Device != "" {
+			writeError(w, http.StatusNotFound, err.Error())
+		} else {
+			writeError(w, http.StatusBadGateway, err.Error())
+		}
+		return
+	}
 	opts := e1sync.Options{
-		Serial:        body.Device,
+		Serial:        d.Serial,
 		MinDuration:   body.MinDurationSec,
 		DryRun:        body.DryRun,
 		DeviceName:    s.cfg.DeviceName,
@@ -407,7 +422,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		ClockMaxDrift: s.cfg.ClockMaxDrift.Duration(),
 	}
 	jobID := fmt.Sprintf("sync-%d", time.Now().UnixNano())
-	if err := s.store.CreateJob(r.Context(), jobID); err != nil {
+	if err := s.store.CreateJob(r.Context(), jobID, d.Serial); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

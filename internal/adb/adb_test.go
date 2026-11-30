@@ -102,3 +102,54 @@ printf 'a\r\nb\r\n'
 		t.Errorf("out = %q", res.Out)
 	}
 }
+
+func TestConnectAlreadyConnected(t *testing.T) {
+	script := `if [ "$1" = "version" ]; then exit 0; fi
+if [ "$1" = "connect" ]; then echo "already connected to $2"; exit 0; fi
+exit 1
+`
+	c := New(fakeBinary(t, script), 2*time.Second)
+	if _, err := c.Connect(context.Background(), "192.168.1.5:5555"); err != nil {
+		t.Fatalf("Connect = %v", err)
+	}
+}
+
+func TestConnectFailure(t *testing.T) {
+	script := `if [ "$1" = "version" ]; then exit 0; fi
+if [ "$1" = "connect" ]; then echo "failed to connect to $2"; exit 1; fi
+exit 1
+`
+	c := New(fakeBinary(t, script), 2*time.Second)
+	if _, err := c.Connect(context.Background(), "192.168.1.5:5555"); err == nil {
+		t.Fatal("want an error for a failed connect")
+	}
+}
+
+func TestDisconnect(t *testing.T) {
+	script := `if [ "$1" = "version" ]; then exit 0; fi
+if [ "$1" = "disconnect" ]; then echo "disconnected $2"; exit 0; fi
+exit 1
+`
+	c := New(fakeBinary(t, script), 2*time.Second)
+	if _, err := c.Disconnect(context.Background(), "192.168.1.5:5555"); err != nil {
+		t.Fatalf("Disconnect = %v", err)
+	}
+}
+
+func TestWaitDevice(t *testing.T) {
+	script := `if [ "$1" = "version" ]; then exit 0; fi
+if [ "$1" = "devices" ]; then
+  echo "List of devices attached"
+  printf '192.168.1.5:5555\tdevice\n'
+  exit 0
+fi
+exit 1
+`
+	c := New(fakeBinary(t, script), 2*time.Second)
+	if err := c.WaitDevice(context.Background(), "192.168.1.5:5555", 2*time.Second); err != nil {
+		t.Fatalf("WaitDevice = %v", err)
+	}
+	if err := c.WaitDevice(context.Background(), "10.0.0.9:5555", 400*time.Millisecond); err == nil {
+		t.Fatal("want a timeout for a device that never appears")
+	}
+}

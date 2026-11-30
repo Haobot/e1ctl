@@ -183,6 +183,92 @@ func mdnsConfig(mut func(*Config)) Config {
 	return c
 }
 
+func TestPenDefaultsAndEnv(t *testing.T) {
+	cfg := Default()
+	if cfg.Pen.Service != "_e1pen._tcp" || cfg.Pen.Domain != "local." {
+		t.Errorf("pen defaults = %+v", cfg.Pen)
+	}
+	if cfg.Pen.Enabled || cfg.Pen.AutoConnect {
+		t.Errorf("pen must default off = %+v", cfg.Pen)
+	}
+	if cfg.Pen.ConnectTimeout.Duration() != 5*time.Second || cfg.Pen.TTL.Duration() != time.Hour {
+		t.Errorf("pen timings = %v / %v", cfg.Pen.ConnectTimeout.Duration(), cfg.Pen.TTL.Duration())
+	}
+
+	t.Setenv("E1CTL_CONFIG", filepath.Join(t.TempDir(), "absent.yaml"))
+	t.Setenv("E1CTL_PEN_ENABLED", "true")
+	t.Setenv("E1CTL_PEN_SERVICE", "_e1pen._tcp")
+	t.Setenv("E1CTL_PEN_DOMAIN", "local.")
+	t.Setenv("E1CTL_PEN_INTERFACE", "wlan0")
+	t.Setenv("E1CTL_PEN_AUTO_CONNECT", "true")
+	t.Setenv("E1CTL_PEN_TTL", "10m")
+	t.Setenv("E1CTL_PEN_CONNECT_TIMEOUT", "2s")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Pen.Enabled || cfg.Pen.Interface != "wlan0" || !cfg.Pen.AutoConnect {
+		t.Errorf("pen env = %+v", cfg.Pen)
+	}
+	if cfg.Pen.TTL.Duration() != 10*time.Minute || cfg.Pen.ConnectTimeout.Duration() != 2*time.Second {
+		t.Errorf("pen timings from env = %v / %v", cfg.Pen.TTL.Duration(), cfg.Pen.ConnectTimeout.Duration())
+	}
+}
+
+func TestPenYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	body := `
+pen:
+  enabled: true
+  service: _e1pen._tcp
+  domain: local.
+  interface: wlan0
+  auto_connect: true
+  connect_timeout: 3s
+  ttl: 30m
+  allow:
+    - SG123
+    - SG456
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Pen.Enabled || cfg.Pen.Interface != "wlan0" || !cfg.Pen.AutoConnect {
+		t.Errorf("pen = %+v", cfg.Pen)
+	}
+	if cfg.Pen.ConnectTimeout.Duration() != 3*time.Second || cfg.Pen.TTL.Duration() != 30*time.Minute {
+		t.Errorf("pen timings = %v / %v", cfg.Pen.ConnectTimeout.Duration(), cfg.Pen.TTL.Duration())
+	}
+	if len(cfg.Pen.Allow) != 2 || cfg.Pen.Allow[0] != "SG123" {
+		t.Errorf("allow = %+v", cfg.Pen.Allow)
+	}
+}
+
+func TestPenValidate(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+	}{
+		{"bad service", mdnsConfig(func(c *Config) { c.Pen.Enabled = true; c.Pen.Service = "e1pen._tcp" })},
+		{"bad domain", mdnsConfig(func(c *Config) { c.Pen.Enabled = true; c.Pen.Domain = "example.com" })},
+		{"bad ttl", mdnsConfig(func(c *Config) { c.Pen.Enabled = true; c.Pen.TTL = 0 })},
+		{"bad connect timeout", mdnsConfig(func(c *Config) { c.Pen.Enabled = true; c.Pen.ConnectTimeout = 0 })},
+	}
+	for _, tc := range cases {
+		if err := tc.cfg.Validate(); err == nil {
+			t.Errorf("%s: want an error", tc.name)
+		}
+	}
+	// Disabled discovery skips the timing checks.
+	if err := (Default()).Validate(); err != nil {
+		t.Errorf("default config invalid: %v", err)
+	}
+}
+
 func TestMDNSInstanceOrDefault(t *testing.T) {
 	got, err := (MDNS{Instance: "living-room"}).InstanceOrDefault()
 	if err != nil {

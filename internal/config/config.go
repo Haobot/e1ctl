@@ -56,6 +56,7 @@ type Config struct {
 	DBMode         string   `yaml:"db_mode"` // pull | live
 	Server         Server   `yaml:"server"`
 	MDNS           MDNS     `yaml:"mdns"`
+	Pen            Pen      `yaml:"pen"`
 	StorePath      string   `yaml:"store_path"`
 	LogLevel       string   `yaml:"log_level"`
 	PullTimeout    Duration `yaml:"pull_timeout"`
@@ -80,6 +81,20 @@ type MDNS struct {
 	Interface string            `yaml:"interface"`
 	IPv6      bool              `yaml:"ipv6"`
 	TXT       map[string]string `yaml:"txt"`
+}
+
+// Pen is the network-pen discovery section. It is opt-in: Enabled defaults to
+// false, like mdns.enabled. AutoConnect is a separate switch because `adb
+// connect` is unencrypted root on the LAN.
+type Pen struct {
+	Enabled        bool     `yaml:"enabled"`
+	Service        string   `yaml:"service"`
+	Domain         string   `yaml:"domain"`
+	Interface      string   `yaml:"interface"`
+	AutoConnect    bool     `yaml:"auto_connect"`
+	ConnectTimeout Duration `yaml:"connect_timeout"`
+	Allow          []string `yaml:"allow"`
+	TTL            Duration `yaml:"ttl"`
 }
 
 // InstanceOrDefault returns the configured mDNS instance, or a sanitized
@@ -126,6 +141,12 @@ func Default() Config {
 		MDNS: MDNS{
 			Service: "_e1ctl._tcp",
 			Domain:  "local.",
+		},
+		Pen: Pen{
+			Service:        "_e1pen._tcp",
+			Domain:         "local.",
+			ConnectTimeout: Duration(5 * time.Second),
+			TTL:            Duration(time.Hour),
 		},
 		LogLevel:    "info",
 		PullTimeout: Duration(1800 * time.Second),
@@ -207,6 +228,29 @@ func applyEnv(cfg *Config) {
 	set("E1CTL_MDNS_INSTANCE", &cfg.MDNS.Instance)
 	set("E1CTL_MDNS_DOMAIN", &cfg.MDNS.Domain)
 	set("E1CTL_MDNS_INTERFACE", &cfg.MDNS.Interface)
+	set("E1CTL_PEN_SERVICE", &cfg.Pen.Service)
+	set("E1CTL_PEN_DOMAIN", &cfg.Pen.Domain)
+	set("E1CTL_PEN_INTERFACE", &cfg.Pen.Interface)
+	if v, ok := os.LookupEnv("E1CTL_PEN_ENABLED"); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Pen.Enabled = b
+		}
+	}
+	if v, ok := os.LookupEnv("E1CTL_PEN_AUTO_CONNECT"); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Pen.AutoConnect = b
+		}
+	}
+	if v, ok := os.LookupEnv("E1CTL_PEN_TTL"); ok {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Pen.TTL = Duration(d)
+		}
+	}
+	if v, ok := os.LookupEnv("E1CTL_PEN_CONNECT_TIMEOUT"); ok {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Pen.ConnectTimeout = Duration(d)
+		}
+	}
 	if v, ok := os.LookupEnv("E1CTL_MDNS_ENABLED"); ok {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.MDNS.Enabled = b
@@ -275,6 +319,18 @@ func applyDefaults(cfg *Config) {
 	if cfg.MDNS.Domain == "" {
 		cfg.MDNS.Domain = "local."
 	}
+	if cfg.Pen.Service == "" {
+		cfg.Pen.Service = "_e1pen._tcp"
+	}
+	if cfg.Pen.Domain == "" {
+		cfg.Pen.Domain = "local."
+	}
+	if cfg.Pen.ConnectTimeout <= 0 {
+		cfg.Pen.ConnectTimeout = Duration(5 * time.Second)
+	}
+	if cfg.Pen.TTL <= 0 {
+		cfg.Pen.TTL = Duration(time.Hour)
+	}
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = "info"
 	}
@@ -336,6 +392,20 @@ func (c Config) Validate() error {
 	}
 	if c.MDNS.Domain != "" && c.MDNS.Domain != "local." && c.MDNS.Domain != "local" {
 		return fmt.Errorf("mdns.domain %q must be local.", c.MDNS.Domain)
+	}
+	if c.Pen.Service != "" && !mdnsServiceRE.MatchString(c.Pen.Service) {
+		return fmt.Errorf("pen.service %q must look like _name._tcp or _name._udp", c.Pen.Service)
+	}
+	if c.Pen.Domain != "" && c.Pen.Domain != "local." && c.Pen.Domain != "local" {
+		return fmt.Errorf("pen.domain %q must be local.", c.Pen.Domain)
+	}
+	if c.Pen.Enabled {
+		if c.Pen.ConnectTimeout <= 0 {
+			return fmt.Errorf("pen.connect_timeout must be positive")
+		}
+		if c.Pen.TTL <= 0 {
+			return fmt.Errorf("pen.ttl must be positive")
+		}
 	}
 	if _, err := c.MDNS.InstanceOrDefault(); err != nil {
 		return err
