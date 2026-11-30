@@ -10,10 +10,55 @@ and from a live check of the attached pen.
 **Status on this unit (2026-11-30): not installed.** `./e1ctl programs list`
 reports `clock missing`, `uploader missing`, `hook missing`;
 `/userdata/e1wifi` does not exist and no `e1wifi` process is running. Installing
-it needs OSS credentials (§8). Everything below is therefore source-verified
+it needs OSS credentials (§9). Everything below is therefore source-verified
 rather than observed end-to-end on this device.
 
-## 1. Shape and layout
+## 1. High-level overview: local vs remote
+
+e1wifi is a resident daemon with two separate planes: everything it learns
+comes from the pen itself, and everything it sends goes out as HTTPS PUTs to
+one Aliyun OSS bucket. It never listens for inbound connections, and it never
+downloads, lists or deletes remote objects.
+
+**Local operations (no network).**
+
+| Area | What happens | Detail |
+|---|---|---|
+| Identity/config | reads `config.json`; serial from `/proc/cmdline` | §3 |
+| Sensing | `wpa_cli status`, battery sysfs, backlight, free space, clock/firmware files | §4, §5, §8 |
+| Discovery | read-only `sqlite3` query of `E1-DATA.db` | §5 |
+| Filtering | uploaded list, duration, mtime, low battery, active recording | §5 |
+| Media access | opens `.wav`/`.mp3` under `/mnt/sdcard` | §5, §6 |
+| Bookkeeping | appends `state/uploaded` and `log` | §6, §9 |
+| Scheduling | wake/screen/online heuristics decide when to scan or beat | §4 |
+| Lifecycle | pid file, signals, no config reload | §3 |
+
+**Remote interactions (HTTPS PUT only).**
+
+| Interaction | Object / purpose |
+|---|---|
+| Heartbeat | `pen/<SN>/status.json`, every `heartbeatSec` and on state changes |
+| Recording | `audio.wav`, optional `listen.mp3`, then `meta.json` last as the completion marker |
+| Signing | OSS V1 HMAC-SHA1 per request, with clock skew learned from response `Date` |
+| Failure handling | 3 attempts with backoff, 90 s stall watchdog, system CA store |
+
+```
+ PEN (local)                                      REMOTE (Aliyun OSS)
+ ┌───────────────────────────────────────────┐     ┌──────────────────────────────┐
+ │ E1-DATA.db ──sqlite3──┐                    │     │ pen/<SN>/status.json         │
+ │ /mnt/sdcard wav/mp3   │                    │     │ pen/<SN>/rec/<name>/audio.wav│
+ │ battery / backlight   ├── select + filter  ├────►│ pen/<SN>/rec/<name>/listen.mp3
+ │ wpa_cli status        │   (local rules)    │ HTTPS│ pen/<SN>/rec/<name>/meta.json│
+ │ screen / wake timers  │                    │ PUT  └──────────────────────────────┘
+ │ state/uploaded, log ◄─┘                    │
+ └───────────────────────────────────────────┘
+```
+
+Boundary: credentials live only in local `config.json` (0600) and the key is
+upload-only; all traffic is outbound HTTPS; the host polls `status.json`,
+consumes complete recordings and deletes the mailbox objects (note 03 §4).
+
+## 2. Shape and layout
 
 `internal/assets/e1wifi-arm64` is a stripped, statically linked Go binary for
 `linux/arm64`, built with `CGO_ENABLED=0` by go1.27.4 (build info read back out
@@ -35,7 +80,7 @@ The program is started two ways: by the boot hook
 and by `e1ctl programs install uploader` / `start uploader`. Both use
 `setsid … </dev/null >… 2>&1 &`, so it survives the adb shell exiting.
 
-## 2. Configuration and startup
+## 3. Configuration and startup
 
 `config.json` keys:
 
@@ -67,7 +112,7 @@ Test-only environment overrides: `E1WIFI_HOME`, `E1WIFI_DB`, `E1WIFI_ROOT`,
 `E1WIFI_ONCE`. They are how the upstream tests exercise the code; a production
 install should leave them unset.
 
-## 3. Main loop
+## 4. Main loop
 
 A 5-second tick does cheap checks; uploads happen on their own cadence.
 
@@ -87,7 +132,7 @@ A 5-second tick does cheap checks; uploads happen on their own cadence.
 The heartbeat runs in a separate goroutine so a long upload cannot silence it;
 it retries a failed beat after 30 s instead of every 5 s.
 
-## 4. Choosing recordings
+## 5. Choosing recordings
 
 The database is read through the pen’s own sqlite3, read-only:
 
@@ -132,7 +177,7 @@ A short-lived cache (`recordingsFresh`) reuses the last query for the
 heartbeat’s 90-second window, so the beat does not re-query the database the
 stock app is writing.
 
-## 5. Mailbox objects
+## 6. Mailbox objects
 
 For each candidate, three PUTs in a fixed order:
 
@@ -149,7 +194,7 @@ complete only when this object exists. Its fields are `recordId`, `type`,
 `state/uploaded`; there is no deletion from the pen and no reverse notice to a
 mailbox client.
 
-## 6. OSS request behaviour
+## 7. OSS request behaviour
 
 - URL: `https://<bucket>.<endpoint>/<key>`.
 - Signature: OSS V1, `Authorization: OSS <keyId>:<base64(HMAC-SHA1(keySecret,
@@ -166,7 +211,7 @@ mailbox client.
   connections; TLS roots come from the system CA store. On wake, idle
   connections are closed.
 
-## 7. Heartbeat
+## 8. Heartbeat
 
 Every `heartbeatSec` (default 120 s), and immediately on wake, screen-on,
 offline→online transition, or an upload, it PUTs `pen/<SN>/status.json`:
@@ -187,7 +232,7 @@ offline→online transition, or an upload, it PUTs `pen/<SN>/status.json`:
 While offline, no heartbeat is written at all; the host concludes “offline” after
 two missed beats plus 60 s (note 03 §4).
 
-## 8. How e1ctl manages it
+## 9. How e1ctl manages it
 
 - `e1ctl programs install uploader` requires credentials from
   `E1CTL_OSS_*` or `--oss-file`; refuses without bucket/key id. It pushes the
@@ -217,7 +262,7 @@ and the version constant. An upstream checkout can override the source with
 `PEN_DIR=/path/to/yinloo/pen`; `./build.sh` does the same automatically unless
 `SKIP_UPLOADER=1` is set. See `pen/e1wifi/README.md`.
 
-## 9. Gotchas
+## 10. Gotchas
 
 - Not installed by default; needs credentials and a pen on Wi-Fi.
 - e1ctl’s fixed `minDurationSec=10` does not follow e1ctl’s
@@ -236,7 +281,7 @@ and the version constant. An upstream checkout can override the source with
 - Timestamps are parsed as UTC+8 and exported RFC3339; a pen clock reset shows
   up as pre-2024/`estimated` uncertainty downstream.
 
-## 10. Verification performed
+## 11. Verification performed
 
 - Upstream source read in full (`pen/e1wifi/main.go`, 721 lines) and
   `main_test.go`; `go test ./...` in that module passes (`ok e1wifi 15.5s`),
@@ -254,7 +299,7 @@ and the version constant. An upstream checkout can override the source with
 - Live check of the attached pen on 2026-11-30: `/userdata/e1wifi` absent,
   no process, `./e1ctl programs list` → all three components `missing`.
 
-## 11. Sources
+## 12. Sources
 
 - Upstream `yinloo` (MIT): [repo](https://github.com/seabird000/yinloo),
   `pen/e1wifi/main.go`, `pen/e1wifi/main_test.go`, `pen/auto_reboot.sh`,
