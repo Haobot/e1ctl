@@ -1,15 +1,18 @@
 # 08 — Discovery design: e1ctl advertisement and pen client
 
-Design proposal built on [07-zeroconf-discovery.md](07-zeroconf-discovery.md).
+> **Archived 2026-11-30.** This design was implemented as the mDNS discovery
+> feature (`internal/mdns`, `e1ctl discover`, `serve` advertisement) and the
+> [`examples/e1-discovery`](../../examples/e1-discovery/README.md) pen app.
+> Kept for history; the code and that README are authoritative now.
+
+Design proposal built on [07-zeroconf-discovery.md](../07-zeroconf-discovery.md).
 It turns note 07's direction A into a concrete plan for `e1ctl` plus a new
 `examples/e1-discovery` client, and defers direction B (the pen advertising
-itself) to §5. The e1ctl side and the pen Go module are implemented as of
-2026-11-30; device-side verification is still pending (§12). The pen was
-associated to a LAN during the review, so the library behaviour below was
-verified on this LAN (§9). §10 records a second deep review against the real
-code and the v1.0.0 sources; §11 is the implementation plan for both the
-e1ctl extension and the pen client; §12 records what is now implemented and
-what remains device-only.
+itself) to §5. Implemented and verified on this LAN as of 2026-11-30 (§12).
+The pen was associated to a LAN during the review, so the library behaviour
+below was verified on this LAN (§9). §10 records a second deep review against
+the real code and the v1.0.0 sources; §11 is the implementation plan; §12
+records the implementation status and live verification.
 
 ## 1. Goal and non-goals
 
@@ -970,11 +973,11 @@ This repository: `internal/config/config.go:42-65,142-183,185-235,257-267`
 `README.md:154-162,244-270,347-374`, `examples/e1-hello/` (router, launch,
 install, patcher), `THIRD_PARTY_LICENSES.md`.
 
-Notes: [07-zeroconf-discovery.md](07-zeroconf-discovery.md) (research, §1, §3,
+Notes: [07-zeroconf-discovery.md](../07-zeroconf-discovery.md) (research, §1, §3,
 §5),
-[05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) §2 (static
+[05-run-own-apps-on-the-pen.md](../05-run-own-apps-on-the-pen.md) §2 (static
 binaries), §3 (install/boot hook), §5 (menu patch), §10 (options),
-[03-wifi-capabilities.md](03-wifi-capabilities.md) §5 (adb over Wi-Fi).
+[03-wifi-capabilities.md](../03-wifi-capabilities.md) §5 (adb over Wi-Fi).
 
 External: [grandcat/zeroconf](https://github.com/grandcat/zeroconf) (v1.0.0,
 MIT; `RegisterProxy`, `NewResolver`, `SelectIfaces`, `SelectIPTraffic`),

@@ -4,7 +4,8 @@ Research toward letting the pen and `e1ctl` find each other on a LAN instead of
 relying on USB/adb. It separates what the stock firmware actually offers
 (verified on this unit) from what must be added, and sketches the smallest
 useful design. It is research, not a committed feature. The concrete design that
-follows from it is [08-discovery-design.md](08-discovery-design.md).
+followed from it is archived as
+[08-discovery-design.md](archive/08-discovery-design.md).
 
 ## 1. What the pen has (verified 2026-11-30)
 
@@ -87,8 +88,10 @@ or Python `zeroconf` inside the Debian chroot (note 05 §4). The client browses
   WLAN interface, use `SO_REUSEADDR`, handle both address families if needed.
 - mDNS does not cross subnets/VLANs without a reflector (Avahi can reflect).
 - The pen was associated to a LAN on 2026-11-30, and a throwaway program
-  verified `RegisterProxy` + `Browse` on that LAN (note 08 §9); the e1ctl
-  discovery feature itself is still unimplemented.
+  verified `RegisterProxy` + `Browse` on that LAN (08 §9). The feature was
+  implemented in 0.2.0 and verified on this LAN; see the archived
+  [08-discovery-design.md](archive/08-discovery-design.md) §12 and
+  [`examples/e1-discovery`](../../examples/e1-discovery/README.md).
 
 ## 6. Alternatives
 

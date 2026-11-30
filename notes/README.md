@@ -1,13 +1,14 @@
 # e1ctl — Research & Design Notes
 
-Notes kept alongside the code (branch `main`, version `0.1.0`). They record
+Notes kept alongside the code (branch `main`, version `0.2.0`). They record
 what the program and the pen do, what was tried, and where open ideas remain;
 `file:line` references track the current working tree.
 
 `e1ctl` is a single static Go program that controls a **Sogou E1** recorder over
 **USB (adb)** on Linux. It runs as a CLI and as a loopback HTTP server, and it
-embeds the pen-side helper programs. Scope is USB/adb only; the WiFi mailbox is
-deliberately out of scope.
+embeds the pen-side helper programs. USB/adb is the sync path; the WiFi mailbox
+is deliberately out of scope. Since 0.2.0 it can also advertise itself over
+mDNS/DNS-SD so the pen's `examples/e1-discovery` app can find it on a LAN.
 
 | Note | What it covers |
 |---|---|
@@ -17,13 +18,12 @@ deliberately out of scope.
 | [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built programs on the pen: expanded hardware/runtime inventory from a live probe, verified stock UI app inventory, feasibility map, development/debug loop, community firmware survey, and recipes for static binaries, boot hooks, Debian chroot and native-menu integration |
 | [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | The bundled pen-side WiFi uploader: high-level local-vs-remote overview, then config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 | [07-zeroconf-discovery.md](07-zeroconf-discovery.md) | Zeroconf/mDNS discovery between host and pen: what the stock firmware lacks, host- and pen-side implementation options, a token-safe advertising design, network caveats, and alternatives |
-| [08-discovery-design.md](08-discovery-design.md) | Design for the discovery update: e1ctl advertises `_e1ctl._tcp` and gains `e1ctl discover`; a new `examples/e1-discovery` pen client browses it and calls the API; direction B and milestones |
 
 Reading order: start with 01 (interface reference), then 03–06, which are
 standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
 05 toward running our own software on the pen, and 06 the function-level
 companion to 03 §3. Note 07 is standalone research toward LAN discovery of
-`e1ctl` or the pen; note 08 is the concrete design that follows from it.
+`e1ctl` or the pen; the design that followed from it is archived (see below).
 
 ## Archived
 
@@ -41,6 +41,7 @@ Plans and designs that have since been implemented are moved to
 
 ## Repository note
 
-`.gitignore` ignores `/e1ctl`, `/build/`, `/pen/e1wifi/build/`, `*.db`,
-`*.db-wal`, `*.db-shm`. It does not ignore `notes/`, so the notes are versioned
-with the code.
+`.gitignore` ignores `/e1ctl`, `/build/`, `/pen/e1wifi/build/`, the discovery
+build artifacts and host-side backups under `examples/e1-discovery/`,
+`__pycache__/`, `*.pyc`, `*.db`, `*.db-wal`, `*.db-shm`. It does not ignore
+`notes/`, so the notes are versioned with the code.

@@ -34,6 +34,7 @@ done as a normal adb shell user; no rooting is assumed.
 Defaults (`internal/config/config.go:66-82`): `adb_path=adb`, `device_name=搜狗E1`,
 `min_duration_sec=10`, `sync_on_start=true`, `timezone=Asia/Shanghai`,
 `db_mode=pull`, `server.addr=127.0.0.1:8787`, `server.request_timeout=30s`,
+`mdns.enabled=false`, `mdns.service=_e1ctl._tcp`, `mdns.domain=local.`,
 `pull_timeout=1800s`, `adb_timeout=120s`. Every key has an `E1CTL_*` override
 (`config.go:138-169`). Secrets (OSS credentials) come from the environment or a
 `0600` file, never from YAML or logs.
@@ -52,7 +53,9 @@ e1ctl sync [--min-duration N] [--dry-run] [--quiet] [--device S]  # internal/cli
 e1ctl pull <id> [--output DIR] [--as-device NAME] [--device S]    # internal/cli/pull.go:17
 e1ctl programs list|install|uninstall|start <clock|uploader|hook> # internal/cli/programs.go
 e1ctl serve [--addr 127.0.0.1:8787]                            # internal/cli/serve.go:13
-e1ctl version                    # 0.1.0 (internal/cli/version.go:11)
+e1ctl discover [--service …] [--domain …] [--interface IF] [--timeout 5s]
+                                 # internal/cli/discover.go
+e1ctl version                    # 0.2.0 (internal/version/version.go)
 ```
 
 `e1ctl list --json` rows are the pen's `e1.Recording` plus `state`, `localPath`
@@ -65,6 +68,11 @@ and a display `duration` (`list.go:16-23`). `state` is one of `copied`,
 `e1ctl pull <id>` resolves an id, a wav path, or a base file name, copies one
 recording, and records it as handled so a later sync does not re-copy it
 (`pull.go:90-110`, `pull.go:62-73`).
+
+`e1ctl discover` browses DNS-SD for an e1ctl service (default `_e1ctl._tcp`)
+and prints a table or `--json`; it loads only the config file, so it needs no
+store and no adb (`discover.go`). With `mdns.enabled: true`, a token and a
+non-loopback bind, `e1ctl serve` advertises the same service.
 
 ## 4. HTTP API
 

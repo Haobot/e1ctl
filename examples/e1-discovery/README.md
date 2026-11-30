@@ -4,7 +4,8 @@ Adds one **e1ctl** entry to the stock Sogou E1 grid. Tapping it stops the
 recorder UI, runs `Hosts.qml` under the pen's own `qmlscene`, and hands the
 framebuffer back when the page closes. The page talks HTTP to a small arm64 Go
 backend (`discover/`) on `127.0.0.1:8768`, which browses `_e1ctl._tcp` over
-mDNS and can proxy a sync job to the selected host. Design: `notes/08-discovery-design.md` §4.
+mDNS and can proxy a sync job to the selected host. Design:
+`notes/archive/08-discovery-design.md` §4.
 
 ## Files
 
