@@ -14,7 +14,7 @@ deliberately out of scope.
 | [01-e1ctl-surface.md](01-e1ctl-surface.md) | The program's surface: device model, CLI, HTTP API, JSON shapes, sync semantics, state, config, packaging, and the gaps a UI client hits |
 | [03-wifi-capabilities.md](03-wifi-capabilities.md) | What the pen can do over Wi-Fi: stock cloud status, the bundled OSS uploader and mailbox protocol, adb-over-Wi-Fi, and options for a Linux client |
 | [04-qianwen-speech-long-audio.md](04-qianwen-speech-long-audio.md) | 千问AI平台 TTS/STT APIs and a brainstorm for transcribing/synthesising hour-long E1 recordings |
-| [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built programs on the pen: expanded hardware/runtime inventory from a live probe, feasibility map, development/debug loop, community firmware survey, and recipes for static binaries, boot hooks, Debian chroot and native-menu integration |
+| [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) | Running user-built programs on the pen: expanded hardware/runtime inventory from a live probe, verified stock UI app inventory, feasibility map, development/debug loop, community firmware survey, and recipes for static binaries, boot hooks, Debian chroot and native-menu integration |
 | [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | The bundled pen-side WiFi uploader: high-level local-vs-remote overview, then config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 
 Reading order: start with 01 (interface reference), then 03–06, which are

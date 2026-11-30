@@ -271,6 +271,40 @@ swap and ~340 MB available RAM. Large models are not a good fit.
 
 ## 5. Integrating into the stock menu (external, fragile)
 
+### 5.1 Stock menu inventory (verified 2026-11-30)
+
+Pull `/usr/bin/SogouE1` (hash `d21daad7…`), read the 4-byte big-endian size at
+offset `4912517-8`, and decompress the zlib slot at `4912517` (`size-4` = 2103
+bytes → 8468 bytes of QML). The stock menu is exactly seven `ListElement`s,
+funcIds 1–7:
+
+| funcId | App | Purpose |
+|---|---|---|
+| 1 | 录音文件 | Recordings library (upload/transcribe/delete) |
+| 2 | 语音备忘 | Voice memos |
+| 3 | 同声传译 | Simultaneous interpretation, split-screen mode |
+| 4 | 对话翻译 | Conversation translation |
+| 5 | 个人中心 | Account, cloud storage, membership/time cards |
+| 6 | 录音场景 | Recording scene/mode settings |
+| 7 | 本机设置 | Device settings (WLAN, Bluetooth, adb, OTA) |
+
+The binary holds about 60 embedded QML resources in total. Scanning them for
+zlib streams containing `qsTr()` shows the wider surface: recording modes
+(会议/听课/采访/音乐/专访群访 360°), formats PCM 48 kHz 16-bit, PCM 48/96 kHz
+24-bit and MP3 192/256 kbps, AGC/MGC/manual gain, noise-reduction modes,
+Bluetooth headset and phone-app remote recording, speaker-separated cloud
+transcription (needs login/network, time cards), translation hold-to-talk,
+voice assistant, WLAN activation, factory reset, OTA (≥30 % battery or power),
+network test and an adb toggle.
+
+State of this unit at the check: no `/userdata/system/SogouE1`, no
+`/oem/SogouLunch.sh`, no `/tmp/e1-mic.enabled`, no `/mnt/sdcard/e1-linux`; the
+menu handler has cases 1–7 only and no `X-E1-App` marker. The framebuffer read
+(`/dev/fb0`) returned black because the Qt UI renders through DRM, so the
+inventory was taken from the binary rather than a screenshot.
+
+### 5.2 How the mod project patches it
+
 The mod project’s apps appear as native grid entries beside the recorder’s own
 items. Mechanism (`e1-debian/mic/build-apps.py`, `patch-menu.py`):
 
@@ -434,7 +468,9 @@ Live probe of this unit, 2026-11-30 (adb serial `f56cd1a494a94f47`):
 `/proc/1/cmdline`, `/etc/inittab`, `/etc/init.d/rcS`, `/etc/init.d/S98_lunch_init`,
 `/usr/bin/SogouLunch.sh`, `/usr/bin/SogouLunchProbe.sh`,
 `/etc/input-event-daemon.conf`, `/proc/$(pidof adbd)/environ`, `ps w`,
-`sha256sum /usr/bin/SogouE1`, `/proc/bus/input/devices`, `/proc/asound/cards`,
+`sha256sum /usr/bin/SogouE1`, a read-only copy of `/usr/bin/SogouE1` with its
+embedded zlib QML resources decompressed (§5.1), `/proc/bus/input/devices`,
+`/proc/asound/cards`,
 `aplay -l`/`arecord -l`, `arecord --dump-hw-params`, `iw dev`/`iw phy`,
 `hciconfig`, `/sys/class/rfkill`, `/sys/bus/iio`, `/sys/class/thermal`,
 cpufreq sysfs, `/proc/partitions`, `/dev/dri`, `fbset`,
