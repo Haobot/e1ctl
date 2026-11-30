@@ -499,7 +499,7 @@ BarWidget {
     function close(): void { root.close() }
     function toggle(): void { root.togglePanel() }
     function sync(): void { root.startSync(root.minDurationSec, false) }
-    function select(serial): void {
+    function select(serial: string): void {
       var s = String(serial === undefined || serial === null ? "" : serial)
       if (!Model.validateSerial(s)) return
       if (s === root.selectedSerial) return
