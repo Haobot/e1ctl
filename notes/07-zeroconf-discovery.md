@@ -91,7 +91,7 @@ or Python `zeroconf` inside the Debian chroot (note 05 §4). The client browses
   verified `RegisterProxy` + `Browse` on that LAN (08 §9). The feature was
   implemented in 0.2.0 and verified on this LAN; see the archived
   [08-discovery-design.md](archive/08-discovery-design.md) §12 and
-  [`examples/e1-discovery`](../../examples/e1-discovery/README.md).
+  [`examples/e1-discovery`](../examples/e1-discovery/README.md).
 
 ## 6. Alternatives
 
