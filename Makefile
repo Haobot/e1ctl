@@ -14,7 +14,7 @@ PEN_DIR        ?=
 PEN_SRC        ?= $(if $(PEN_DIR),$(PEN_DIR)/e1wifi,./pen/e1wifi)
 ASSET_UPLOADER := $(ASSETS)/e1wifi-arm64
 
-.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build
 
 all: build
 
@@ -45,6 +45,15 @@ check-uploader:
 test:
 	go test ./...
 	@if [ -d ./pen/e1wifi ]; then (cd ./pen/e1wifi && go test ./...); fi
+	@if [ -d ./examples/e1-discovery/discover ]; then (cd ./examples/e1-discovery/discover && go test ./...); fi
+
+# pen-discovery builds/tests the nested Go module under examples/e1-discovery.
+pen-discovery-test:
+	(cd ./examples/e1-discovery/discover && go test ./...)
+
+pen-discovery-build:
+	(cd ./examples/e1-discovery/discover && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+	  go build -trimpath -ldflags "-s -w" -o ../discover-arm64 .)
 
 race:
 	go test -race ./...

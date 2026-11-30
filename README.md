@@ -475,6 +475,8 @@ against a current distro sysroot will fail there (see note 05).
 
 ```sh
 go test ./...           # e1ctl packages + vendored pen/e1wifi tests
+make pen-discovery-test   # nested examples/e1-discovery/discover module
+make pen-discovery-build  # static arm64 pen binary at examples/e1-discovery/discover-arm64
 go test -race ./...
 BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # regenerate fixtures
 ```

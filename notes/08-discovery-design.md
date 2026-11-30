@@ -3,11 +3,13 @@
 Design proposal built on [07-zeroconf-discovery.md](07-zeroconf-discovery.md).
 It turns note 07's direction A into a concrete plan for `e1ctl` plus a new
 `examples/e1-discovery` client, and defers direction B (the pen advertising
-itself) to §5. Nothing here is implemented. The pen was associated to a LAN
-during the review, so the library behaviour below was verified on this LAN
-(§9), but the e1ctl discovery feature is not implemented. §10 records a second
-deep review against the real code and the v1.0.0 sources; §11 is the
-implementation plan for both the e1ctl extension and the pen client.
+itself) to §5. The e1ctl side and the pen Go module are implemented as of
+2026-11-30; device-side verification is still pending (§12). The pen was
+associated to a LAN during the review, so the library behaviour below was
+verified on this LAN (§9). §10 records a second deep review against the real
+code and the v1.0.0 sources; §11 is the implementation plan for both the
+e1ctl extension and the pen client; §12 records what is now implemented and
+what remains device-only.
 
 ## 1. Goal and non-goals
 
@@ -898,7 +900,41 @@ Add a Makefile target for the nested module tests if desired.
 `model=E1`, `adb=5555`; `e1ctl discover --service _e1pen._tcp`. Needs adbd on
 TCP 5555 via the functionfs workaround (note 03 §5).
 
-## 12. Sources
+## 12. Implementation status (2026-11-30)
+
+Implemented and committed:
+
+- `internal/config`: the `mdns` section, defaults, `E1CTL_MDNS_*` overrides and
+  validation.
+- `internal/mdns`: `Advertiser`, `ShouldAdvertise`, address/interface choice,
+  TXT builder and idempotent shutdown; unit tests stub `registerProxy`.
+- `internal/server`: an `Advertiser` interface plus `SetAdvertiser`; `Run`
+  binds the listener, starts the advertiser with the actual port, and shuts it
+  down on every exit path.
+- `internal/version`: one `Version` source used by the CLI and `/healthz`.
+- `internal/cli`: `e1ctl discover` with `--service`, `--domain`, `--interface`
+  and `--timeout`, JSON and table output, fresh resolver per browse.
+- `examples/e1-discovery/discover`: `browse` and `serve` (loopback backend with
+  `/health`, `/9`, `/hosts`, `/sync`, `/jobs/<id>`, same-subnet address choice,
+  parallel health probes, job-to-host map); unit tests.
+- `examples/e1-discovery`: `Hosts.qml`, `router.sh`, `launch.sh`, `install.sh`,
+  `uninstall.sh`, patcher and icon tools, README.
+- `Makefile`: `pen-discovery-test` and `pen-discovery-build`; `make test` covers
+  the nested module.
+
+Verified on this LAN (2026-11-30): with `mdns.enabled: true`, a token and
+`--addr 0.0.0.0:18787`, `e1ctl serve` logged `advertising test-host
+_e1ctl._tcp on 192.168.3.189, 192.168.3.94:18787`, and `e1ctl discover
+--json` returned the instance, both addresses, the actual port and the TXT
+`{path:/v1, version:0.2.0, auth:required}`; shutdown logged the goodbye. The
+arm64 backend builds static and is about 7.5 MB (browser + backend, larger than
+the 3.4 MB minimal resolver spike).
+
+Not yet verified: the pen-side browse and UI (needs a Wi-Fi association), the
+menu patch on the device, and the coexistence guard.
+`examples/e1-discovery/README.md` carries the device verification steps.
+
+## 13. Sources
 
 This repository: `internal/config/config.go:42-65,142-183,185-235,257-267`
 (config), `internal/server/server.go:94-116,168-209` (auth and run),

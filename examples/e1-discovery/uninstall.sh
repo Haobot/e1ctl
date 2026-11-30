@@ -1,0 +1,43 @@
+#!/bin/sh
+# Remove the e1-discovery overrides and return to the untouched stock UI.
+#
+#   PURGE=1 ./uninstall.sh    # also delete the app files and token
+set -eu
+ROOT=$(cd "$(dirname "$0")" && pwd)
+SERIAL="${E1_SERIAL:-}"
+ADB="adb"
+if [ -n "$SERIAL" ]; then
+    ADB="adb -s $SERIAL"
+fi
+PURGE="${PURGE:-0}"
+
+echo "== stopping the discovery page and backend"
+$ADB shell 'if [ -f /tmp/e1discovery.pid ]; then kill $(cat /tmp/e1discovery.pid) 2>/dev/null || true; fi;
+           killall discover-arm64 2>/dev/null || true;
+           killall qmlscene 2>/dev/null || true;
+           rm -f /userdata/system/SogouE1 /oem/SogouLunch.sh /tmp/e1-discovery.enabled /tmp/e1discovery.pid;
+           sync'
+
+if [ "$PURGE" = "1" ]; then
+    echo "== deleting app files and token"
+    $ADB shell 'rm -rf /mnt/sdcard/e1-linux/discovery /userdata/e1discovery/token'
+else
+    echo "== keeping app files under /mnt/sdcard/e1-linux/discovery and the token"
+fi
+
+echo "== restarting the stock UI"
+$ADB shell 'killall SogouE1 2>/dev/null || true'
+
+cat <<EOF
+
+Removed the e1ctl discovery overrides. The stock recorder UI is restarting.
+No previous e1-hello override is restored automatically. If install.sh backed
+one up, it is still available under:
+
+  $ROOT/backup-*/
+
+Restore one manually if needed:
+  adb push $ROOT/backup-<timestamp>/SogouE1 /userdata/system/SogouE1
+  adb push $ROOT/backup-<timestamp>/SogouLunch.sh /oem/SogouLunch.sh
+  adb shell 'chmod 755 /userdata/system/SogouE1 /oem/SogouLunch.sh; killall SogouE1'
+EOF
