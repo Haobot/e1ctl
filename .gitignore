@@ -1,5 +1,6 @@
 /e1ctl
 /build/
+/pen/e1wifi/build/
 *.db
 *.db-wal
 *.db-shm

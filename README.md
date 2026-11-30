@@ -425,18 +425,38 @@ duplicate files or re-copy.
 
 ## 12. Build and test
 
+The pen-side uploader source is vendored at `pen/e1wifi` (from
+[yinloo](https://github.com/seabird000/yinloo), MIT; see
+`THIRD_PARTY_LICENSES.md`). `./build.sh` rebuilds
+`internal/assets/e1wifi-arm64` from it by default, cross-compiling with Go —
+no separate toolchain is needed:
+
 ```sh
-./build.sh              # plain build, using the embedded uploader
-PEN_DIR=/path/to/yinloo/pen ./build.sh   # rebuild the uploader from a yinloo checkout
-go build ./cmd/e1ctl    # same as ./build.sh
-make install            # binary, systemd unit, udev rule, example config
+./build.sh                  # rebuild the arm64 uploader, then build e1ctl
+SKIP_UPLOADER=1 ./build.sh  # keep the prebuilt internal/assets/e1wifi-arm64
+PEN_DIR=/path/to/yinloo/pen ./build.sh   # build from an upstream checkout
+make pen-uploader           # rebuild/embed just the uploader
+make refresh-uploader       # same target under its old name
+make check-uploader         # verify arch and version against pen/e1wifi
+go build ./cmd/e1ctl        # host build only, uses the current asset
+make install                # binary, systemd unit, udev rule, example config
 ```
 
-The binary is static and embeds the pen-side programs (`e1sync.sh`,
+The `e1ctl` binary is static and embeds the pen-side programs (`e1sync.sh`,
 `auto_reboot.sh`, `e1wifi-arm64`), so a deployed host needs nothing else.
 
+Go cross-compilation for other pen programs also needs nothing beyond the Go
+toolchain:
+
 ```sh
-go test ./...           # unit + fake-adb integration tests
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o app-arm64 .
+```
+
+For C/C++, link `-static`: the pen runs glibc 2.26, so a dynamic binary built
+against a current distro sysroot will fail there (see note 05).
+
+```sh
+go test ./...           # e1ctl packages + vendored pen/e1wifi tests
 go test -race ./...
 BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # regenerate fixtures
 ```

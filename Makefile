@@ -7,37 +7,44 @@ BIN      := e1ctl
 SRC      := ./cmd/e1ctl
 LDFLAGS  := -s -w
 ASSETS   := internal/assets
-# Optional checkout of the upstream yinloo repository, used only by the
-# pen-uploader targets: https://github.com/seabird000/yinloo
-PEN_DIR  ?=
-UPLOADER := $(PEN_DIR)/e1wifi
+# Pen-side source for the uploader. The vendored copy is used by default;
+# set PEN_DIR to a yinloo checkout (https://github.com/seabird000/yinloo)
+# to build from there instead.
+PEN_DIR        ?=
+PEN_SRC        ?= $(if $(PEN_DIR),$(PEN_DIR)/e1wifi,./pen/e1wifi)
+ASSET_UPLOADER := $(ASSETS)/e1wifi-arm64
 
-.PHONY: all build test race fmt vet clean install install-plugin pen-uploader
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader
 
 all: build
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) $(SRC)
 
-# pen-uploader rebuilds the arm64 uploader from a yinloo checkout and embeds it.
-# Requires a Go toolchain; the prebuilt copy in internal/assets is used when
-# this target is not run. Set PEN_DIR to a checkout of
-# https://github.com/seabird000/yinloo.
-pen-uploader:
-	@test -n "$(PEN_DIR)" || { echo "set PEN_DIR to a yinloo checkout (https://github.com/seabird000/yinloo)" >&2; exit 1; }
-	$(MAKE) -C $(UPLOADER) arm64
-	cp $(UPLOADER)/build/e1wifi-arm64 $(ASSETS)/e1wifi-arm64
+# pen-uploader rebuilds the arm64 uploader from Go source and embeds it in
+# internal/assets. The vendored copy at pen/e1wifi is used unless PEN_DIR is
+# set. Requires only a Go toolchain; Go cross-compiles with GOOS/GOARCH.
+pen-uploader refresh-uploader:
+	@test -f "$(PEN_SRC)/main.go" || { echo "uploader source not found: $(PEN_SRC) (set PEN_DIR=/path/to/yinloo/pen)" >&2; exit 1; }
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  (cd "$(PEN_SRC)" && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+	    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$$tmp/e1wifi-arm64" .); \
+	  install -m755 "$$tmp/e1wifi-arm64" "$(ASSET_UPLOADER).new"; \
+	  mv -f "$(ASSET_UPLOADER).new" "$(ASSET_UPLOADER)"; \
+	  echo "built $(ASSET_UPLOADER):"; md5sum "$(ASSET_UPLOADER)"
 
-# refresh-uploader does the same with a plain go build, for checkouts where
-# the pen module has no Makefile.
-refresh-uploader:
-	@test -n "$(PEN_DIR)" || { echo "set PEN_DIR to a yinloo checkout (https://github.com/seabird000/yinloo)" >&2; exit 1; }
-	(cd $(UPLOADER) && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
-	  go build -trimpath -buildvcs=false -ldflags "-s -w" -o build/e1wifi-arm64 .)
-	cp $(UPLOADER)/build/e1wifi-arm64 $(ASSETS)/e1wifi-arm64
+# check-uploader verifies the embedded binary and that its version still
+# matches the vendored source constant.
+check-uploader:
+	go test ./internal/assets -run TestUploaderVersionMatchesVendoredSource
+	@if ! go version -m "$(ASSET_UPLOADER)" | grep -q 'GOARCH=arm64'; then \
+	  echo "$(ASSET_UPLOADER) is not a linux/arm64 binary" >&2; exit 1; \
+	fi
+	@md5sum "$(ASSET_UPLOADER)"
 
 test:
 	go test ./...
+	@if [ -d ./pen/e1wifi ]; then (cd ./pen/e1wifi && go test ./...); fi
 
 race:
 	go test -race ./...
@@ -50,6 +57,7 @@ vet:
 
 clean:
 	rm -f $(BIN)
+	rm -rf pen/e1wifi/build
 	go clean -testcache
 
 install: build

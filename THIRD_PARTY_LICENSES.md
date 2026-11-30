@@ -14,7 +14,8 @@ Copyright (C) 2026 seabird000
 |---|---|
 | `internal/assets/e1sync.sh` | `pen/e1sync.sh` |
 | `internal/assets/auto_reboot.sh` | `pen/auto_reboot.sh` |
-| `internal/assets/e1wifi-arm64` | built from `pen/e1wifi/main.go` |
+| `internal/assets/e1wifi-arm64` | built from the vendored `pen/e1wifi/main.go` (upstream `pen/e1wifi/main.go`) |
+| `pen/e1wifi/{main.go,main_test.go,go.mod,LICENSE,README.md}` | verbatim vendored copy of upstream `pen/e1wifi/` plus provenance notes |
 | detection/probe strings, recording query and sync rules in `internal/e1`, `internal/adb`, `internal/sync` | behaviour copied from `app/Sources/E1Recorder/{Pen.swift,Pipeline+USB.swift,Pipeline+WiFi.swift}` |
 
 The two shell scripts carry their own `SPDX-License-Identifier: MIT` header and

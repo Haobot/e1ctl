@@ -210,9 +210,12 @@ two missed beats plus 60 s (note 03 §4).
 - Credentials are read from the environment or a 0600 file, never YAML and
   never logs (`README.md:269-270`); `config.json` on the pen is the only copy.
 
-Rebuild from a yinloo checkout with `make refresh-uploader PEN_DIR=…`, or
-`./build.sh` with `PEN_DIR` to rebuild and embed a different uploader version
-(`Makefile`, `README.md` §12).
+Rebuild with `make pen-uploader` (or the older name `refresh-uploader`): the
+vendored source at `pen/e1wifi` is used by default, and the result is embedded
+at `internal/assets/e1wifi-arm64`. `make check-uploader` verifies the binary
+and the version constant. An upstream checkout can override the source with
+`PEN_DIR=/path/to/yinloo/pen`; `./build.sh` does the same automatically unless
+`SKIP_UPLOADER=1` is set. See `pen/e1wifi/README.md`.
 
 ## 9. Gotchas
 
@@ -239,9 +242,15 @@ Rebuild from a yinloo checkout with `make refresh-uploader PEN_DIR=…`, or
   `main_test.go`; `go test ./...` in that module passes (`ok e1wifi 15.5s`),
   covering full-body PUT, clock-skew learning, no-retry on 403, stall abort and
   recording-busy detection.
+- The source is now vendored in this repository at `pen/e1wifi`. Rebuilding it
+  with `make pen-uploader` reproduces the committed
+  `internal/assets/e1wifi-arm64` **byte for byte** (same Go 1.27.4,
+  `-trimpath -buildvcs=false -ldflags "-s -w"`, same MD5
+  `d995b91f40597788e1eec31f11e5d227`), so the shipped binary is provably built
+  from the vendored source. A unit test keeps `assets.UploaderVersion` equal to
+  the source’s `const version`.
 - Embedded binary inspected with `go version -m`: go1.27.4, `linux/arm64`,
-  `CGO_ENABLED=0`, `-trimpath`, module `e1wifi`; MD5
-  `d995b91f40597788e1eec31f11e5d227`.
+  `CGO_ENABLED=0`, `-trimpath`, module `e1wifi`.
 - Live check of the attached pen on 2026-11-30: `/userdata/e1wifi` absent,
   no process, `./e1ctl programs list` → all three components `missing`.
 
@@ -252,9 +261,10 @@ Rebuild from a yinloo checkout with `make refresh-uploader PEN_DIR=…`, or
   [CHANGELOG](https://github.com/seabird000/yinloo/blob/main/CHANGELOG.md)
   (1.2.2: 2-minute heartbeat, immediate catch-up on wake, 90 s stall retry,
   automatic clock-skew correction, no upload while recording).
-- This repository: `internal/assets/assets.go`, `internal/assets/e1wifi-arm64`,
-  `internal/assets/auto_reboot.sh`, `internal/e1/programs.go`,
-  `internal/sync/sync.go`, `README.md` §1, §8, §11, §12.
+- This repository: `pen/e1wifi/` (vendored source), `internal/assets/assets.go`,
+  `internal/assets/e1wifi-arm64`, `internal/assets/auto_reboot.sh`,
+  `internal/e1/programs.go`, `internal/sync/sync.go`, `README.md` §1, §8, §11,
+  §12.
 - Related notes: [03-wifi-capabilities.md](03-wifi-capabilities.md) §3–§7
   (mailbox protocol, host-side client behaviour, risks),
   [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) §3 (how
