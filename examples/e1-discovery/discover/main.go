@@ -25,6 +25,8 @@ func main() {
 		os.Exit(browseCmd(os.Args[2:]))
 	case "serve":
 		os.Exit(serveCmd(os.Args[2:]))
+	case "advertise":
+		os.Exit(advertiseCmd(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "e1discovery: unknown command %q\n", os.Args[1])
 		usage()
@@ -33,7 +35,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: discover-arm64 browse|serve [flags]")
+	fmt.Fprintln(os.Stderr, "usage: discover-arm64 browse|serve|advertise [flags]")
 }
 
 func browseCmd(args []string) int {

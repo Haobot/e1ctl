@@ -6,7 +6,8 @@
 #   ./install.sh --token-file ~/.config/e1ctl/token
 #
 # Environment: E1_SERIAL, FORCE (default 0), RESTART (default 0),
-# MDNS_POWER_SAVE_OFF (default 0), E1CTL_DISCOVERY_TOKEN.
+# MDNS_POWER_SAVE_OFF (default 0), ADVERTISE (default 0),
+# E1CTL_DISCOVERY_TOKEN.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
 BASE=/mnt/sdcard/e1-linux/discovery
@@ -18,6 +19,7 @@ fi
 FORCE="${FORCE:-0}"
 RESTART="${RESTART:-0}"
 MDNS_POWER_SAVE_OFF="${MDNS_POWER_SAVE_OFF:-0}"
+ADVERTISE="${ADVERTISE:-0}"
 
 TOKEN_FILE=""
 while [ $# -gt 0 ]; do
@@ -91,6 +93,20 @@ $ADB push "$ROOT/launch.sh" "$BASE/launch.sh" >/dev/null
 $ADB push "$ROOT/router.sh" "$BASE/router.sh" >/dev/null
 $ADB shell "chmod 755 $BASE/discover-arm64 $BASE/launch.sh $BASE/router.sh"
 
+echo "== install boot advertiser hook"
+$ADB shell 'mkdir -p /userdata/e1discovery'
+$ADB push "$ROOT/advertise-boot.sh" /userdata/e1discovery/advertise-boot.sh >/dev/null
+$ADB shell 'chmod 755 /userdata/e1discovery/advertise-boot.sh'
+if [ "$ADVERTISE" = "1" ]; then
+    # Kept in its own file so e1ctl's auto_reboot.sh overwrite does not lose it.
+    $ADB shell 'mkdir -p /userdata/cfg/rockchip_test;
+                grep -q "e1discovery/advertise-boot.sh" /userdata/cfg/rockchip_test/auto_reboot.sh 2>/dev/null ||
+                  echo "[ -r /userdata/e1discovery/advertise-boot.sh ] && . /userdata/e1discovery/advertise-boot.sh" >> /userdata/cfg/rockchip_test/auto_reboot.sh'
+    echo "   advertise at boot: on"
+else
+    echo "   advertise at boot: off (set ADVERTISE=1 to enable)"
+fi
+
 echo "== install overrides"
 $ADB push "$BUILD/SogouE1.discovery" /userdata/system/SogouE1 >/dev/null
 $ADB push "$ROOT/router.sh" /oem/SogouLunch.sh >/dev/null
@@ -151,10 +167,16 @@ cat <<EOF
 Installed the e1ctl discovery page into the stock menu (funcId 9, port 8768).
 Files live under $BASE; the router keeps the backend alive across UI respawns.
 
+Network-pen discovery: the advertise subcommand publishes _e1pen._tcp and
+switches adbd to TCP 5555. It is not started at boot unless ADVERTISE=1.
+Note that adbd-on-TCP unmounts the USB adb function, so a pen advertising at
+boot is reachable over Wi-Fi but not over USB until the next reboot.
+
 Check from the host:
   adb forward tcp:8768 tcp:8768
   curl http://127.0.0.1:8768/health
   curl -X POST http://127.0.0.1:8768/9     # trigger without tapping
+  $BASE/discover-arm64 advertise -probe-only   # check adbd TCP from the pen
 
 Rollback:
   $ROOT/uninstall.sh

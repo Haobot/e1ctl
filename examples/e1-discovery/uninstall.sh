@@ -28,6 +28,13 @@ else
     echo "== keeping app files under /mnt/sdcard/e1-linux/discovery and the token"
 fi
 
+echo "== removing the boot advertiser hook"
+# killall above already stopped the advertiser; drop its auto_reboot.sh line
+# (kept in its own file) and the script.
+$ADB shell 'grep -v "advertise-boot.sh" /userdata/cfg/rockchip_test/auto_reboot.sh > /tmp/auto_reboot.new 2>/dev/null &&
+            mv /tmp/auto_reboot.new /userdata/cfg/rockchip_test/auto_reboot.sh;
+            rm -f /userdata/e1discovery/advertise-boot.sh /tmp/e1discovery-advertise.pid'
+
 echo "== restarting the stock UI"
 $ADB shell 'killall SogouE1 2>/dev/null || true'
 

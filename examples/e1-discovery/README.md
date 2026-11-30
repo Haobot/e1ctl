@@ -17,7 +17,8 @@ mDNS and can proxy a sync job to the selected host. Design:
 | `tools/patch_menu.py` | inserts the funcId 9 menu entry + POST case into a pulled `SogouE1` |
 | `tools/make_icon.py` | generates `icon.png` (no image dependencies) |
 | `install.sh` / `uninstall.sh` | build/patch/deploy and rollback |
-| `discover/` | nested Go module; `serve` provides the loopback backend |
+| `advertise-boot.sh` | sourced from `auto_reboot.sh`; starts `discover-arm64 advertise` at boot (opt-in) |
+| `discover/` | nested Go module; `serve` provides the loopback backend, `advertise` publishes this pen |
 
 ```
 stock grid (patched SogouE1, funcId 9)
@@ -74,6 +75,44 @@ and never logs or returns it. Runtime overrides: `E1DISCOVERY_ADDR`
 `E1DISCOVERY_SERVICE` (`_e1ctl._tcp`), `E1DISCOVERY_DOMAIN` (`local.`),
 `E1DISCOVERY_IFACE` (`wlan0`), `E1DISCOVERY_BROWSE_TIMEOUT` (`1500ms`).
 
+## Advertising this pen (`_e1pen._tcp`)
+
+`discover-arm64 advertise` is the reverse direction: the pen publishes itself
+so a host running `e1ctl serve` with `pen.enabled: true` can find it and
+`adb connect` to it (note 09 §3.2).
+
+```sh
+discover-arm64 advertise                # publish until interrupted
+discover-arm64 advertise -probe-only    # just switch adbd to TCP and report
+discover-arm64 advertise -timeout 30s   # publish for a bounded time
+```
+
+The advertisement is `_e1pen._tcp` with TXT `serial` (the product serial from
+`/proc/cmdline`), `model`, `adb=5555`, `name` (the pen hostname) and `version`.
+The SRV port is the adb port, so the host knows where to connect.
+
+For the host to connect, adbd must listen on TCP. The stock adbd has no
+`service.adb.tcp.port` code, so `adb tcpip 5555` does nothing; the advertiser
+applies the functionfs workaround instead (note 03 §5): stop adbd, unmount
+`/dev/usb-ffs/adb`, start adbd again. That unmounts the USB adb function, so:
+
+- a pen advertising at boot is reachable over Wi-Fi but **not over USB** until
+  the next reboot;
+- the advertiser refuses while a USB host is attached (the UDC is not
+  `not attached`), so it never drops a cable that is in use.
+
+Runtime overrides: `E1DISCOVERY_ADVERTISE_IFACE` (`wlan0`),
+`E1DISCOVERY_ADVERTISE_ADB_PORT` (`5555`), `E1DISCOVERY_ADVERTISE_SERVICE`
+(`_e1pen._tcp`), `E1DISCOVERY_ADVERTISE_DOMAIN` (`local.`),
+`E1DISCOVERY_ADVERTISE_INSTANCE` (default: sanitized hostname). The loop
+re-resolves the address and retries, so it can start before Wi-Fi is associated
+and picks up a DHCP change.
+
+`install.sh` pushes `advertise-boot.sh` and, with `ADVERTISE=1`, appends one
+`source` line to `/userdata/cfg/rockchip_test/auto_reboot.sh`. The hook lives in
+its own file because e1ctl's program install overwrites `auto_reboot.sh`
+(note 05 §3). `uninstall.sh` removes the line and the script.
+
 ## Install
 
 Requirements: the nested `discover/` module, `go`, `python3`, `adb`, and a
@@ -110,6 +149,7 @@ Environment variables:
 | `FORCE` | `0` | allow overwriting an existing override (after backup) |
 | `RESTART` | `0` | `killall SogouE1` after install so the patched menu loads |
 | `MDNS_POWER_SAVE_OFF` | `0` | run `iw dev wlan0 set power_save off` (best effort) |
+| `ADVERTISE` | `0` | append the boot advertiser hook to `auto_reboot.sh` |
 | `E1CTL_DISCOVERY_TOKEN` | – | token written to the pen without echoing it |
 | `--token-file PATH` | – | push this host file as the token instead |
 
@@ -194,6 +234,11 @@ Headless alternative while debugging discovery: push `discover-arm64` and run
   backup and verified by SHA-256.
 - The host's Mihomo TUN address (`198.18.0.1`) was not advertised, confirming
   the address denylist against a real VPN interface.
+- Pen advertise: `discover-arm64 advertise` published `_e1pen._tcp` as
+  `rockchip` on `192.168.3.228:5555` with TXT `serial=5304061010010361`,
+  `model=Rockchip RK3308 evb digital-pdm mic v13 board`, `adb=5555`,
+  `name=rockchip`, `version=0.2.0`; `discover-arm64 browse -service _e1pen._tcp`
+  on the pen listed the same instance, address and TXT.
 
 Deployment notes found while testing:
 
