@@ -531,6 +531,13 @@ Top risks, in order:
   `node --test` (32 tests), `qmlformat`/`qmllint` on `Panel.qml` and
   `omarchy plugin validate` pass; `BarWidget.qml` keeps its documented
   `qmllint` false positive on the `BarWidget` root type.
+- **P4 — implemented** (`06c4d49`): schema v3 adds a `pens` table for last-known
+  network addresses keyed by SN; `pendisco` seeds the registry from it at start
+  and reconnects when `pen.auto_connect` is set, so a pen is found even before
+  its next mDNS announcement. A first-connect notifier logs and best-effort
+  `notify-send`s (auto-connect stays opt-in, which is the approval). The server
+  rejects a second `POST /v1/sync` for the same pen with 409. On the pen,
+  `advertise` stops advertising at 10% battery or less while discharging.
 
 ## 13. Sources
 
