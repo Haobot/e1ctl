@@ -5,10 +5,12 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+
+	"e1ctl/internal/version"
 )
 
 // Version is the e1ctl release.
-const Version = "0.1.0"
+const Version = version.Version
 
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{

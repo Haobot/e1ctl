@@ -9,12 +9,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+// mdnsServiceRE matches a DNS-SD service type such as _e1ctl._tcp.
+var mdnsServiceRE = regexp.MustCompile(`^_[^_]+\._(tcp|udp)$`)
 
 // Duration is a time.Duration that reads as "30s" / "1m30s" in YAML.
 type Duration time.Duration
@@ -51,6 +55,7 @@ type Config struct {
 	Timezone       string   `yaml:"timezone"`
 	DBMode         string   `yaml:"db_mode"` // pull | live
 	Server         Server   `yaml:"server"`
+	MDNS           MDNS     `yaml:"mdns"`
 	StorePath      string   `yaml:"store_path"`
 	LogLevel       string   `yaml:"log_level"`
 	PullTimeout    Duration `yaml:"pull_timeout"`
@@ -62,6 +67,45 @@ type Server struct {
 	Addr           string   `yaml:"addr"`
 	AuthToken      string   `yaml:"auth_token"`
 	RequestTimeout Duration `yaml:"request_timeout"`
+}
+
+// MDNS is the mDNS/DNS-SD advertisement section. It is opt-in: Enabled
+// defaults to false and the advertiser additionally requires a non-loopback
+// bind and an auth token.
+type MDNS struct {
+	Enabled   bool              `yaml:"enabled"`
+	Service   string            `yaml:"service"`
+	Instance  string            `yaml:"instance"`
+	Domain    string            `yaml:"domain"`
+	Interface string            `yaml:"interface"`
+	IPv6      bool              `yaml:"ipv6"`
+	TXT       map[string]string `yaml:"txt"`
+}
+
+// InstanceOrDefault returns the configured mDNS instance, or a sanitized
+// os.Hostname() when it is empty. The result is a single DNS-SD label,
+// truncated to 63 bytes.
+func (m MDNS) InstanceOrDefault() (string, error) {
+	inst := m.Instance
+	if inst == "" {
+		host, err := os.Hostname()
+		if err != nil {
+			return "", fmt.Errorf("determining the mDNS instance: %w", err)
+		}
+		inst = sanitizeInstance(host)
+	}
+	return truncateLabel(inst), nil
+}
+
+func sanitizeInstance(s string) string {
+	return strings.NewReplacer(" ", "-", "/", "-", "\\", "-", ".", "-").Replace(s)
+}
+
+func truncateLabel(s string) string {
+	if len(s) <= 63 {
+		return s
+	}
+	return s[:63]
 }
 
 // Default returns the configuration used when the file is absent.
@@ -78,6 +122,10 @@ func Default() Config {
 		Server: Server{
 			Addr:           "127.0.0.1:8787",
 			RequestTimeout: Duration(30 * time.Second),
+		},
+		MDNS: MDNS{
+			Service: "_e1ctl._tcp",
+			Domain:  "local.",
 		},
 		LogLevel:    "info",
 		PullTimeout: Duration(1800 * time.Second),
@@ -155,6 +203,20 @@ func applyEnv(cfg *Config) {
 	set("E1CTL_LOG_LEVEL", &cfg.LogLevel)
 	set("E1CTL_SERVER_ADDR", &cfg.Server.Addr)
 	set("E1CTL_AUTH_TOKEN", &cfg.Server.AuthToken)
+	set("E1CTL_MDNS_SERVICE", &cfg.MDNS.Service)
+	set("E1CTL_MDNS_INSTANCE", &cfg.MDNS.Instance)
+	set("E1CTL_MDNS_DOMAIN", &cfg.MDNS.Domain)
+	set("E1CTL_MDNS_INTERFACE", &cfg.MDNS.Interface)
+	if v, ok := os.LookupEnv("E1CTL_MDNS_ENABLED"); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.MDNS.Enabled = b
+		}
+	}
+	if v, ok := os.LookupEnv("E1CTL_MDNS_IPV6"); ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.MDNS.IPv6 = b
+		}
+	}
 	if v, ok := os.LookupEnv("E1CTL_MIN_DURATION_SEC"); ok {
 		if n, err := strconv.Atoi(v); err == nil {
 			cfg.MinDurationSec = n
@@ -206,6 +268,12 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.Server.RequestTimeout <= 0 {
 		cfg.Server.RequestTimeout = Duration(30 * time.Second)
+	}
+	if cfg.MDNS.Service == "" {
+		cfg.MDNS.Service = "_e1ctl._tcp"
+	}
+	if cfg.MDNS.Domain == "" {
+		cfg.MDNS.Domain = "local."
 	}
 	if cfg.LogLevel == "" {
 		cfg.LogLevel = "info"
@@ -262,6 +330,23 @@ func (c Config) Validate() error {
 	}
 	if c.Server.RequestTimeout <= 0 {
 		return fmt.Errorf("server.request_timeout must be positive")
+	}
+	if c.MDNS.Service != "" && !mdnsServiceRE.MatchString(c.MDNS.Service) {
+		return fmt.Errorf("mdns.service %q must look like _name._tcp or _name._udp", c.MDNS.Service)
+	}
+	if c.MDNS.Domain != "" && c.MDNS.Domain != "local." && c.MDNS.Domain != "local" {
+		return fmt.Errorf("mdns.domain %q must be local.", c.MDNS.Domain)
+	}
+	if _, err := c.MDNS.InstanceOrDefault(); err != nil {
+		return err
+	}
+	for k, v := range c.MDNS.TXT {
+		if k == "" || strings.Contains(k, "=") {
+			return fmt.Errorf("mdns.txt key %q must be non-empty and must not contain '='", k)
+		}
+		if len(v) > 255 {
+			return fmt.Errorf("mdns.txt[%q] value must be at most 255 bytes", k)
+		}
 	}
 	return nil
 }

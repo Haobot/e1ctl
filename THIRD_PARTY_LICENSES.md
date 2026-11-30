@@ -56,6 +56,20 @@ Built against, and linked into the binary:
 | `github.com/spf13/cobra` | Apache-2.0 |
 | `gopkg.in/yaml.v3` | MIT **and** Apache-2.0 (dual, at your choice) |
 | `modernc.org/sqlite` | BSD-3-Clause, plus its bundled SQLite and third-party notices |
+| `github.com/grandcat/zeroconf` | MIT |
+| `github.com/miekg/dns` | BSD-3-Clause |
+| `github.com/cenkalti/backoff` | MIT |
+| `github.com/pkg/errors` | BSD-2-Clause (module-graph only; not linked into the binary) |
+| `golang.org/x/net` | BSD-3-Clause |
+| `golang.org/x/sys` | BSD-3-Clause |
+| `golang.org/x/mod` | BSD-3-Clause (indirect, not linked) |
+| `golang.org/x/sync` | BSD-3-Clause (indirect, not linked) |
+| `golang.org/x/tools` | BSD-3-Clause (indirect, not linked) |
+
+The `grandcat/zeroconf`, `miekg/dns`, `cenkalti/backoff`, `pkg/errors` and
+`golang.org/x/*` modules are pulled in by the mDNS discovery feature
+(`internal/mdns`). They are not modified or vendored; their licence files ship
+with the modules.
 
 None of them are modified or vendored here; their licence files ship with the
 modules.

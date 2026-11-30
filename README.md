@@ -160,6 +160,10 @@ To sync once at boot instead of serving, replace `ExecStart` with
   (nginx/Caddy) and keep the bind on loopback.
 - No ports need to be opened for USB syncing; the pen's WiFi features are
   optional and only touch Aliyun OSS from the pen itself.
+- **mDNS discovery is opt-in.** With `mdns.enabled: true`, a non-loopback bind
+  and a token, `e1ctl serve` advertises `_e1ctl._tcp` on the LAN so the pen
+  client can find the host. The token is never published. `e1ctl discover`
+  browses the same service from the host.
 
 ### 2.6 Omarchy shell plugin
 
@@ -168,7 +172,7 @@ shell plugin: a bar widget plus a recordings-first panel for the pen. It talks
 only to e1ctl's **loopback** HTTP API, so it needs no extra exposure and never
 runs as root.
 
-Requirements: e1ctl 0.1.0 or newer at `/usr/bin/e1ctl` (`make install`), the
+Requirements: e1ctl 0.2.0 or newer at `/usr/bin/e1ctl` (`make install`), the
 user service from 2.4 running (`systemctl --user enable --now e1ctl`), and
 `curl`. If the shipped unit is used, fix its sandbox first so it can write
 `~/.local/share/e1ctl` — see 2.4.
@@ -234,6 +238,13 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `server.addr` | `127.0.0.1:8787` | HTTP bind |
 | `server.auth_token` | `""` | required for a non-loopback bind |
 | `server.request_timeout` | `30s` | per-request timeout |
+| `mdns.enabled` | `false` | advertise `_e1ctl._tcp` from `e1ctl serve` |
+| `mdns.service` | `_e1ctl._tcp` | DNS-SD service type |
+| `mdns.instance` | `""` | instance label; empty = sanitized hostname |
+| `mdns.domain` | `local.` | DNS-SD domain |
+| `mdns.interface` | `""` | interface to advertise on; empty = default route |
+| `mdns.ipv6` | `false` | also advertise/resolve IPv6 |
+| `mdns.txt` | `{}` | extra TXT pairs; `path`, `version`, `auth` are built-in |
 | `store_path` | `~/.local/share/e1ctl/e1.db` | SQLite state |
 | `log_level` | `info` | debug/info/warn/error |
 | `pull_timeout` | `1800s` | one file pull |
@@ -262,6 +273,12 @@ Every key has an `E1CTL_*` equivalent; the environment wins:
 | `E1CTL_PULL_TIMEOUT` | `pull_timeout` |
 | `E1CTL_SERVER_ADDR` | `server.addr` |
 | `E1CTL_AUTH_TOKEN` | `server.auth_token` |
+| `E1CTL_MDNS_ENABLED` | `mdns.enabled` (`true`/`false`) |
+| `E1CTL_MDNS_SERVICE` | `mdns.service` |
+| `E1CTL_MDNS_INSTANCE` | `mdns.instance` |
+| `E1CTL_MDNS_DOMAIN` | `mdns.domain` |
+| `E1CTL_MDNS_INTERFACE` | `mdns.interface` |
+| `E1CTL_MDNS_IPV6` | `mdns.ipv6` (`true`/`false`) |
 | `E1CTL_CONFIG` | config file path |
 | `E1CTL_OSS_ENDPOINT`, `E1CTL_OSS_BUCKET`, `E1CTL_OSS_KEY_ID`, `E1CTL_OSS_KEY_SECRET` | uploader credentials |
 | `E1CTL_OSS_FILE` | read those credentials from a `0600` JSON file instead |
@@ -336,6 +353,7 @@ e1ctl sync [--min-duration N] [--dry-run] [--device SERIAL]
 e1ctl pull <id> [--output DIR]   # copy one recording
 e1ctl programs list|install|uninstall|start <clock|uploader|hook>
 e1ctl serve [--addr 127.0.0.1:8787]
+e1ctl discover [--service _e1ctl._tcp] [--domain local.] [--interface IF] [--timeout 5s]
 e1ctl version
 ```
 
@@ -485,8 +503,11 @@ internal/e1/          detect, status, recordings, pull, programs, clock
 internal/store/       SQLite jobs/recordings/handled sets
 internal/sync/        idempotent sync worker + event stream
 internal/server/      HTTP API, auth, SSE
+internal/mdns/        mDNS/DNS-SD advertisement and address selection
 internal/cli/         cobra command tree
 internal/assets/      embedded e1sync.sh, auto_reboot.sh, e1wifi-arm64
 testdata/             fake adb, synthetic database, golden JSON
+examples/e1-hello/   native-menu demo app
+examples/e1-discovery/ pen-side mDNS browser and remote-control app
 omarchy/              Omarchy shell plugin (bar widget + recordings panel)
 ```

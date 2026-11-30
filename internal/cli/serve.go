@@ -6,6 +6,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
+	"e1ctl/internal/mdns"
 	"e1ctl/internal/server"
 	"e1ctl/internal/sync"
 )
@@ -25,7 +26,9 @@ func newServeCmd() *cobra.Command {
 			sink := sync.Func(func(e sync.Event) {
 				cmd.Printf("sync: %s\n", e.Kind)
 			})
-			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, NewLogger(a.Config.LogLevel))
+			logger := NewLogger(a.Config.LogLevel)
+			srv := server.New(a.Config, a.ADB, a.Store, a.Worker, logger)
+			srv.SetAdvertiser(mdns.NewAdvertiser(a.Config, Version, logger))
 			srv.AttachSink(sink)
 			if a.Config.SyncOnStart {
 				go func() {

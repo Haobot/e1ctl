@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -98,5 +99,110 @@ func TestExpandHome(t *testing.T) {
 	}
 	if got := ExpandHome("/abs/x"); got != "/abs/x" {
 		t.Errorf("ExpandHome = %q", got)
+	}
+}
+
+func TestMDNSDefaultsAndEnv(t *testing.T) {
+	cfg := Default()
+	if cfg.MDNS.Service != "_e1ctl._tcp" || cfg.MDNS.Domain != "local." {
+		t.Errorf("mdns defaults = %+v", cfg.MDNS)
+	}
+	if cfg.MDNS.Enabled || cfg.MDNS.IPv6 {
+		t.Errorf("mdns must default off = %+v", cfg.MDNS)
+	}
+
+	t.Setenv("E1CTL_CONFIG", filepath.Join(t.TempDir(), "absent.yaml"))
+	t.Setenv("E1CTL_MDNS_ENABLED", "true")
+	t.Setenv("E1CTL_MDNS_SERVICE", "_e1pen._tcp")
+	t.Setenv("E1CTL_MDNS_INSTANCE", "pen-1")
+	t.Setenv("E1CTL_MDNS_INTERFACE", "wlan0")
+	t.Setenv("E1CTL_MDNS_IPV6", "true")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.MDNS.Enabled || cfg.MDNS.Service != "_e1pen._tcp" ||
+		cfg.MDNS.Instance != "pen-1" || cfg.MDNS.Interface != "wlan0" || !cfg.MDNS.IPv6 {
+		t.Errorf("mdns env = %+v", cfg.MDNS)
+	}
+}
+
+func TestMDNSYAML(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	body := `
+mdns:
+  enabled: true
+  service: _e1ctl._tcp
+  instance: living-room
+  domain: local.
+  txt:
+    b: "2"
+    a: "1"
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.MDNS.Enabled || cfg.MDNS.Instance != "living-room" {
+		t.Errorf("mdns = %+v", cfg.MDNS)
+	}
+	if cfg.MDNS.TXT["a"] != "1" || cfg.MDNS.TXT["b"] != "2" {
+		t.Errorf("txt = %+v", cfg.MDNS.TXT)
+	}
+}
+
+func TestMDNSValidate(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+	}{
+		{"bad service", mdnsConfig(func(c *Config) { c.MDNS.Service = "e1ctl._tcp" })},
+		{"bad service proto", mdnsConfig(func(c *Config) { c.MDNS.Service = "_e1ctl._http" })},
+		{"bad domain", mdnsConfig(func(c *Config) { c.MDNS.Domain = "example.com" })},
+		{"txt key with equals", mdnsConfig(func(c *Config) { c.MDNS.TXT = map[string]string{"a=b": "x"} })},
+		{"txt value too long", mdnsConfig(func(c *Config) {
+			c.MDNS.TXT = map[string]string{"a": strings.Repeat("x", 256)}
+		})},
+	}
+	for _, tc := range cases {
+		if err := tc.cfg.Validate(); err == nil {
+			t.Errorf("%s: want an error", tc.name)
+		}
+	}
+	if err := (Default()).Validate(); err != nil {
+		t.Errorf("default config invalid: %v", err)
+	}
+}
+
+func mdnsConfig(mut func(*Config)) Config {
+	c := Default()
+	mut(&c)
+	return c
+}
+
+func TestMDNSInstanceOrDefault(t *testing.T) {
+	got, err := (MDNS{Instance: "living-room"}).InstanceOrDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "living-room" {
+		t.Errorf("instance = %q", got)
+	}
+	got, err = (MDNS{Instance: strings.Repeat("a", 100)}).InstanceOrDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 63 {
+		t.Errorf("truncated instance length = %d", len(got))
+	}
+	got, err = (MDNS{}).InstanceOrDefault()
+	if err != nil || got == "" {
+		t.Fatalf("default instance = %q, err = %v", got, err)
+	}
+	if strings.ContainsAny(got, " ./") {
+		t.Errorf("default instance not sanitized: %q", got)
 	}
 }

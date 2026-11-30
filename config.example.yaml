@@ -38,6 +38,17 @@ server:
   auth_token: ""
   request_timeout: 30s
 
+# mDNS/DNS-SD advertisement. Off by default; `e1ctl serve` only advertises
+# when the API is bound beyond loopback and server.auth_token is set.
+mdns:
+  enabled: false
+  service: _e1ctl._tcp
+  instance: ""            # empty = sanitized hostname
+  domain: local.
+  interface: ""           # empty = default-route interface
+  ipv6: false             # advertise/resolve IPv4 only by default
+  txt: {}                 # extra TXT pairs; built-ins win
+
 store_path: ~/.local/share/e1ctl/e1.db
 log_level: info
 

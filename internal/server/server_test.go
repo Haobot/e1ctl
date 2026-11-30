@@ -6,6 +6,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -418,3 +421,92 @@ func TestAudioEndpoint(t *testing.T) {
 }
 
 func urlPathEscape(s string) string { return url.PathEscape(s) }
+
+type fakeAdvertiser struct {
+	started  chan net.Addr
+	shutdown int32
+}
+
+func (f *fakeAdvertiser) Start(addr net.Addr) error {
+	f.started <- addr
+	return nil
+}
+
+func (f *fakeAdvertiser) Shutdown() { atomic.AddInt32(&f.shutdown, 1) }
+
+func TestRunAdvertiserHook(t *testing.T) {
+	cfg := config.Default()
+	cfg.Server.AuthToken = "tok"
+	s := New(cfg, nil, nil, nil, log.New(io.Discard, "", 0))
+	fa := &fakeAdvertiser{started: make(chan net.Addr, 1)}
+	s.SetAdvertiser(fa)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, "0.0.0.0:0") }()
+
+	select {
+	case addr := <-fa.started:
+		ta, ok := addr.(*net.TCPAddr)
+		if !ok || ta.Port == 0 {
+			t.Fatalf("advertiser addr = %v", addr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("advertiser was not started")
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return")
+	}
+	if got := atomic.LoadInt32(&fa.shutdown); got != 1 {
+		t.Errorf("Shutdown calls = %d, want 1", got)
+	}
+}
+
+func TestRunShutdownsAdvertiserOnServeError(t *testing.T) {
+	cfg := config.Default()
+	cfg.Server.AuthToken = "tok"
+	s := New(cfg, nil, nil, nil, log.New(io.Discard, "", 0))
+	fa := &fakeAdvertiser{started: make(chan net.Addr, 1)}
+	s.SetAdvertiser(fa)
+
+	old := listenFunc
+	listenerHolder := make(chan net.Listener, 1)
+	listenFunc = func(network, address string) (net.Listener, error) {
+		ln, err := net.Listen(network, address)
+		if err != nil {
+			return nil, err
+		}
+		listenerHolder <- ln
+		return ln, nil
+	}
+	defer func() { listenFunc = old }()
+
+	done := make(chan error, 1)
+	go func() { done <- s.Run(context.Background(), "0.0.0.0:0") }()
+	select {
+	case <-fa.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("advertiser was not started")
+	}
+	if err := (<-listenerHolder).Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("Run returned nil after the listener closed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return")
+	}
+	if got := atomic.LoadInt32(&fa.shutdown); got != 1 {
+		t.Errorf("Shutdown calls = %d, want 1", got)
+	}
+}

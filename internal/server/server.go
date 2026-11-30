@@ -22,7 +22,19 @@ import (
 	"e1ctl/internal/e1"
 	"e1ctl/internal/store"
 	e1sync "e1ctl/internal/sync"
+	"e1ctl/internal/version"
 )
+
+// Advertiser registers the HTTP API over mDNS. It is an interface so tests can
+// fake it and the server package does not import the mDNS implementation.
+type Advertiser interface {
+	Start(net.Addr) error
+	Shutdown()
+}
+
+// listenFunc is a variable so tests can wrap the listener and force Serve to
+// return an error.
+var listenFunc = net.Listen
 
 // Server is the HTTP API.
 type Server struct {
@@ -33,7 +45,11 @@ type Server struct {
 	hub    *hub
 	srv    *http.Server
 	log    *log.Logger
+	adv    Advertiser
 }
+
+// SetAdvertiser attaches an mDNS advertiser to the server.
+func (s *Server) SetAdvertiser(a Advertiser) { s.adv = a }
 
 // New builds a server. The worker is shared with the CLI so both front ends
 // see the same state.
@@ -189,10 +205,19 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 		WriteTimeout:      10 * time.Minute, // a long audio download must not be cut off
 		IdleTimeout:       60 * time.Second,
 	}
+	ln, err := listenFunc("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if s.adv != nil {
+		if err := s.adv.Start(ln.Addr()); err != nil {
+			s.log.Printf("[warn] not advertising: %v", err)
+		}
+	}
 	errc := make(chan error, 1)
 	go func() {
-		s.log.Printf("[info] e1ctl listening on http://%s", addr)
-		if err := s.srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		s.log.Printf("[info] e1ctl listening on http://%s", ln.Addr().String())
+		if err := s.srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
 			return
 		}
@@ -202,8 +227,15 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 	case <-ctx.Done():
 		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return s.srv.Shutdown(shutCtx)
+		err := s.srv.Shutdown(shutCtx)
+		if s.adv != nil {
+			s.adv.Shutdown()
+		}
+		return err
 	case err := <-errc:
+		if s.adv != nil {
+			s.adv.Shutdown()
+		}
 		return err
 	}
 }
@@ -234,7 +266,7 @@ func writeError(w http.ResponseWriter, code int, msg string) {
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
-		"version": "0.1.0",
+		"version": version.Version,
 		"time":    time.Now().UTC().Format(time.RFC3339),
 	})
 }
