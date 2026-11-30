@@ -498,6 +498,12 @@ Top risks, in order:
   and `adb.WaitDevice`; the `pen` config section with `E1CTL_PEN_*` overrides.
   Tests cover the migration (old-schema fixture, reopen), job-device round-trip,
   the adb helpers against a fake adb, and the config defaults/env/YAML/validate.
+- **P1 — implemented** (`3dd9233`): `discover-arm64 advertise` publishes
+  `_e1pen._tcp` with `serial`/`model`/`adb`/`name`/`version`, applies the
+  functionfs workaround to put adbd on TCP 5555, and refuses while a USB host is
+  attached. Verified on the pen: the advertiser published `rockchip` on
+  `192.168.3.228:5555` and `browse -service _e1pen._tcp` listed it. The boot
+  hook is `advertise-boot.sh`, opt-in via `ADVERTISE=1` in `install.sh`.
 
 ## 13. Sources
 
