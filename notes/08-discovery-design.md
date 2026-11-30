@@ -183,7 +183,7 @@ New package `internal/mdns`:
 
 ```go
 type Advertiser struct {
-    cfg  config.MDNS
+    cfg  config.Config // the whole config: the gate needs server.auth_token
     ver  string
     log  *log.Logger
     svc  *zeroconf.Server
