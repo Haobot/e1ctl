@@ -19,7 +19,9 @@ mDNS/DNS-SD so the pen's `examples/e1-discovery` app can find it on a LAN.
 | [06-e1wifi-uploader.md](06-e1wifi-uploader.md) | The bundled pen-side WiFi uploader: high-level local-vs-remote overview, then config, main loop, recording selection, mailbox objects, OSS signing, heartbeat, and how e1ctl manages it |
 | [07-zeroconf-discovery.md](07-zeroconf-discovery.md) | Zeroconf/mDNS discovery between host and pen: what the stock firmware lacks, host- and pen-side implementation options, a token-safe advertising design, network caveats, and alternatives |
 | [09-multi-pen-discovery.md](09-multi-pen-discovery.md) | Multi-pen design: network pens advertising `_e1pen._tcp`, USB pens, a unified registry, and the Omarchy plugin's per-pen selector/sync |
-| [10-pen-side-app-apis.md](10-pen-side-app-apis.md) | Reference for apps running on the pen: ALSA mic capture, the recording database, evdev buttons, the version-pinned stock-menu patch, and the community app's loopback HTTP APIs |
+| [10-pen-side-app-apis.md](10-pen-side-app-apis.md) | Reference for apps running on the pen: stock-binary analysis, ALSA mic capture and routing, the full recording schema and enums, the verified evdev key map, the version-pinned stock-menu patch, and community loopback HTTP APIs |
+| [11-qianwen-platform-apis-models.md](11-qianwen-platform-apis-models.md) | 千问AI平台 developer platform: access and key types, OpenAI/Anthropic/DashScope protocols, the API surface, the model catalog and specs, pricing, and integration gotchas |
+| [12-pen-ptt-chat-design.md](12-pen-ptt-chat-design.md) | Brainstorm for a push-to-talk voice-chat app on the pen using Qianwen realtime APIs: architecture options, model choice, pen audio pipeline, PTT state machine, security, cost, deep-review notes, improvement brainstorm and an MVP sketch |
 
 Reading order: start with 01 (interface reference), then 03–06, which are
 standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
@@ -27,7 +29,11 @@ standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
 companion to 03 §3. Note 07 is standalone research toward LAN discovery of
 `e1ctl` or the pen; the design that followed from it is archived (see below),
 and note 09 is the multi-pen extension of that design. Note 10 is a condensed
-reference for the pen-side mic/recording/button interfaces, drawing on 05 and 06.
+reference for the pen-side mic/recording/button interfaces, drawing on 05 and 06,
+a stock-binary analysis, and community projects. Note 11 is a platform-wide
+reference for the 千问AI平台 APIs and model catalog, complementing note 04’s
+speech focus. Note 12 is a design brainstorm for a pen-side push-to-talk chat
+app using those realtime APIs, drawing on notes 05, 10 and 11.
 
 ## Archived
 

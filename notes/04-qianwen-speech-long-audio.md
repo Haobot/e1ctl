@@ -2,7 +2,9 @@
 
 Research toward a possible cloud speech path in `e1ctl`: Qwen/千问 TTS and STT
 via the 千问AI平台, with the E1’s long recordings (hours) as the target input.
-This is research and brainstorming, not a design or a decision.
+This is research and brainstorming, not a design or a decision. For the
+platform’s full API surface and model catalog, see
+[11-qianwen-platform-apis-models.md](11-qianwen-platform-apis-models.md).
 
 “Verified” below means read in the quoted documentation or repository source.
 Nothing here was exercised against a live API key or an E1 recording; the

@@ -33,7 +33,7 @@ device tree and the database, as `internal/e1/detect.go` does.
 | adbd | runs as **root** (`uid=0`, `CapPrm`/`CapEff` = `0x3fffffffff`, i.e. all capabilities) |
 | Screen | 320×320, 32 bpp, `/dev/fb0`; Qt 5.9.4 QML UI (`/usr/bin/SogouE1`) on `linuxfb` |
 | Input | evdev: touch `event0`, physical keys `event1`/`event3`; Qt env set by `/usr/bin/SogouLunch.sh` |
-| Audio | ALSA + PulseAudio + `eq_drc_process`; capture devices exposed (mod article: `hw:2,0`, 48 kHz/16-bit/8ch) |
+| Audio | ALSA + `eq_drc_process` (PulseAudio unconfirmed); capture devices exposed (mod article: `hw:2,0`, 48 kHz/16-bit/8ch) |
 | Network | Realtek Wi-Fi (`wlan0`, plus `p2p0`) via `wpa_supplicant`/`dhcpcd`; Bluetooth UART (`hci_uart.ko`) with BlueZ tools |
 
 Storage and writability (verified):
@@ -80,7 +80,7 @@ touching the stock UI, but it must cooperate with `SogouE1` for the framebuffer
 | Item | Value |
 |---|---|
 | Microphone capture | `hw:2,0` PDM mic array: **2–8 channels**, 8–192 kHz, `S16_LE`/`S24_LE`/`S32_LE`; `hw:0,0` codec capture has the same range; loopback card 7 |
-| Playback | `hw:0,0` acodec; PulseAudio plus `eq_drc_process`; ALSA loopback available |
+| Playback | `hw:0,0` acodec; `eq_drc_process`; ALSA loopback available (PulseAudio unconfirmed) |
 | Input | touch `st16xx` (`event0`), RK8xx power key (`event1`), headphone-jack detect (`event2`), `adc-keys` MARK/STOP/REC/volume (`event3`) |
 | ADC | SARADC IIO device exposes `in_voltage0_raw` … `in_voltage5_raw` under `/sys/bus/iio/devices/iio:device0/` |
 | Actuators | kernel has vibrator/LED GPIO machinery, but no userspace nodes were found (`/sys/class/leds` and `timed_output` empty) |
