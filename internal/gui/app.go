@@ -36,6 +36,10 @@ type App struct {
 	Filter  string
 	Query   string
 
+	Lang  string
+	Theme string
+	Tray  bool
+
 	ProgressDone  int
 	ProgressTotal int
 	ProgressFile  string
@@ -47,7 +51,26 @@ type App struct {
 
 // NewApp builds the window state.
 func NewApp(c *Client, eng *Engine, cfg config.Config) *App {
-	return &App{C: c, Engine: eng, cfg: cfg, Filter: "all"}
+	return &App{C: c, Engine: eng, cfg: cfg, Filter: "all", Lang: "zh-CN", Theme: "system", Tray: true}
+}
+
+// SetLang switches the UI language and persists it.
+func (a *App) SetLang(lang string) {
+	a.Lang = lang
+	a.saveSettings()
+}
+
+// SetTheme switches the theme preference and persists it.
+func (a *App) SetTheme(theme string) {
+	a.Theme = theme
+	a.saveSettings()
+}
+
+func (a *App) saveSettings() {
+	if a.Window == nil {
+		return
+	}
+	_ = SaveSettings(a.Window, Settings{Lang: a.Lang, Theme: a.Theme, Tray: a.Tray, Filter: a.Filter})
 }
 
 // Queue runs fn on the UI goroutine.
@@ -109,9 +132,9 @@ func (a *App) onEvent(e Event) {
 	})
 	switch e.Kind {
 	case "done":
-		a.notify("同步完成", "录音已更新")
+		a.notify(T(a.Lang, "sync.done"), "录音已更新")
 	case "failed":
-		a.notify("同步失败", "请查看日志")
+		a.notify(T(a.Lang, "sync.failed"), "请查看日志")
 	}
 }
 

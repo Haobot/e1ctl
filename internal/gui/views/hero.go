@@ -16,21 +16,21 @@ func heroView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
 
 	name := "搜狗E1"
-	status := "未连接"
+	if a.Device != nil && a.Device.SN != "" {
+		name = a.Device.SN
+	}
+	status := egui.T(a.Lang, "disconnected")
 	if a.Device != nil {
-		if a.Device.SN != "" {
-			name = a.Device.SN
-		}
-		status = "已连接"
+		status = egui.T(a.Lang, "connected")
 		if a.Device.Battery != nil {
-			status = fmt.Sprintf("已连接 · 🔋 %d%%", *a.Device.Battery)
+			status = fmt.Sprintf("%s · 🔋 %d%%", egui.T(a.Lang, "connected"), *a.Device.Battery)
 		}
 	}
 	if a.Err != "" {
 		status = a.Err
 	}
 
-	lastSync := "从未同步"
+	lastSync := egui.T(a.Lang, "never")
 	if !a.LastSync.IsZero() {
 		lastSync = a.LastSync.Local().Format("2006-01-02 15:04")
 	}
@@ -43,12 +43,12 @@ func heroView(w *gui.Window) gui.View {
 	children := []gui.View{
 		gui.Text(gui.TextCfg{Text: name, TextStyle: gui.CurrentTheme().TextStyleDisplay}),
 		gui.Text(gui.TextCfg{Text: status}),
-		gui.Text(gui.TextCfg{Text: "上次同步 " + lastSync}),
+		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "lastSync") + " " + lastSync}),
 	}
 	if a.Syncing {
-		progress := "同步中…"
+		progress := egui.T(a.Lang, "syncing")
 		if a.ProgressTotal > 0 {
-			progress = fmt.Sprintf("同步中 %s · %d/%d", a.ProgressFile, a.ProgressDone, a.ProgressTotal)
+			progress = fmt.Sprintf("%s %s · %d/%d", egui.T(a.Lang, "syncing"), a.ProgressFile, a.ProgressDone, a.ProgressTotal)
 		}
 		children = append(children, gui.Text(gui.TextCfg{Text: progress}))
 	}
@@ -60,11 +60,18 @@ func heroView(w *gui.Window) gui.View {
 			Selected: []string{name},
 		}))
 	}
-	children = append(children, gui.Button(gui.ButtonCfg{
-		ID:       "sync-button",
-		Label:    "同步",
-		Disabled: a.Syncing,
-		OnClick:  func(gui.EventCtx) { a.Sync(w.Ctx()) },
-	}))
+	children = append(children,
+		gui.Button(gui.ButtonCfg{
+			ID:       "sync-button",
+			Label:    egui.T(a.Lang, "sync"),
+			Disabled: a.Syncing,
+			OnClick:  func(gui.EventCtx) { a.Sync(w.Ctx()) },
+		}),
+		gui.Button(gui.ButtonCfg{
+			ID:      "prefs-button",
+			Label:   "⚙",
+			OnClick: func(gui.EventCtx) { Prefs(w) },
+		}),
+	)
 	return gui.Column(gui.ContainerCfg{Content: children})
 }

@@ -9,6 +9,19 @@ import (
 	gui "github.com/go-gui-org/go-gui/gui"
 )
 
+func stepTitle(lang, id, fallback string) string {
+	switch id {
+	case "adb":
+		return egui.T(lang, "setup.adb")
+	case "usb":
+		return egui.T(lang, "setup.usb")
+	case "pen":
+		return egui.T(lang, "setup.pen")
+	default:
+		return fallback
+	}
+}
+
 // setupView is the full-window first-run prerequisite state.
 func setupView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
@@ -20,8 +33,8 @@ func setupView(w *gui.Window) gui.View {
 	}
 
 	children := []gui.View{
-		gui.Text(gui.TextCfg{Text: "使用前准备", TextStyle: gui.CurrentTheme().TextStyleDisplay}),
-		gui.Text(gui.TextCfg{Text: "三步，约 2 分钟。完成后就能同步录音笔。"}),
+		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.title"), TextStyle: gui.CurrentTheme().TextStyleDisplay}),
+		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.subtitle")}),
 	}
 	for _, s := range a.Setup {
 		mark := "✗"
@@ -29,7 +42,7 @@ func setupView(w *gui.Window) gui.View {
 			mark = "✓"
 		}
 		children = append(children,
-			gui.Text(gui.TextCfg{Text: mark + " " + s.Title}),
+			gui.Text(gui.TextCfg{Text: mark + " " + stepTitle(a.Lang, s.ID, s.Title)}),
 			gui.Text(gui.TextCfg{Text: s.Body}),
 		)
 		if s.Hint != "" {
@@ -39,13 +52,13 @@ func setupView(w *gui.Window) gui.View {
 	children = append(children,
 		gui.Button(gui.ButtonCfg{
 			ID:       "detect-again",
-			Label:    "重新检测",
+			Label:    egui.T(a.Lang, "setup.detect"),
 			Disabled: a.Detecting,
 			OnClick:  func(gui.EventCtx) { a.RunDetect(w.Ctx()) },
 		}),
 		gui.Button(gui.ButtonCfg{
 			ID:       "setup-done",
-			Label:    "检测并继续",
+			Label:    egui.T(a.Lang, "setup.continue"),
 			Disabled: !allOK || a.Detecting,
 			OnClick:  func(gui.EventCtx) { a.FinishSetup() },
 		}),

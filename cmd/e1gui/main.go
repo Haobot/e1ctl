@@ -54,6 +54,9 @@ func main() {
 		OnInit: func(w *gui.Window) {
 			a.Window = w
 			w.SetView(views.Root)
+			if s, err := egui.LoadSettings(w); err == nil {
+				a.Lang, a.Theme, a.Tray, a.Filter = s.Lang, s.Theme, s.Tray, s.Filter
+			}
 			go a.Refresh(ctx)
 			go func() {
 				steps := egui.DetectSetup(ctx, cfg.ADBPath)

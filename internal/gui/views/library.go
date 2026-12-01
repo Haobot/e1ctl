@@ -10,14 +10,14 @@ import (
 )
 
 var filterPills = []struct {
-	id    string
-	label string
+	id  string
+	key string
 }{
-	{"all", "全部"},
-	{"copied", "已复制"},
-	{"on-pen", "在笔上"},
-	{"failed", "失败"},
-	{"too-short", "太短"},
+	{"all", "filters.all"},
+	{"copied", "filters.copied"},
+	{"on-pen", "filters.onpen"},
+	{"failed", "filters.failed"},
+	{"too-short", "filters.tooshort"},
 }
 
 // libraryView renders the filter pills, the search box and the recording list.
@@ -34,7 +34,7 @@ func libraryView(w *gui.Window) gui.View {
 		}
 		pills = append(pills, gui.Button(gui.ButtonCfg{
 			ID:      "filter-" + f.id,
-			Label:   f.label,
+			Label:   egui.T(a.Lang, f.key),
 			Variant: variant,
 			OnClick: func(gui.EventCtx) { a.SetFilter(f.id) },
 		}))
@@ -44,7 +44,7 @@ func libraryView(w *gui.Window) gui.View {
 		gui.Row(gui.ContainerCfg{Content: pills}),
 		gui.Input(gui.InputCfg{
 			ID:            "search",
-			Placeholder:   "搜索…",
+			Placeholder:   egui.T(a.Lang, "search"),
 			OnTextChanged: func(s string, _ gui.EventCtx) { a.SetQuery(s) },
 		}),
 		gui.VirtualList(gui.VirtualListCfg{

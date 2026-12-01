@@ -9,18 +9,18 @@ import (
 	gui "github.com/go-gui-org/go-gui/gui"
 )
 
-func stateLabel(state string) string {
+func stateLabel(lang, state string) string {
 	switch state {
 	case "copied":
-		return "已复制"
+		return egui.T(lang, "filters.copied")
 	case "failed":
-		return "失败"
+		return egui.T(lang, "filters.failed")
 	case "on-pen":
-		return "在笔上"
+		return egui.T(lang, "filters.onpen")
 	case "too-short":
-		return "太短"
+		return egui.T(lang, "filters.tooshort")
 	case "recording":
-		return "录音中"
+		return egui.T(lang, "recording")
 	default:
 		return state
 	}
@@ -30,16 +30,16 @@ func stateLabel(state string) string {
 func rowView(w *gui.Window, r egui.Row) gui.View {
 	a := gui.State[egui.App](w)
 	actions := []gui.View{
-		gui.Button(gui.ButtonCfg{Label: "打开", OnClick: func(gui.EventCtx) { a.Open(r.ID) }}),
+		gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "open"), OnClick: func(gui.EventCtx) { a.Open(r.ID) }}),
 	}
 	if r.LocalPath == "" {
-		actions = append(actions, gui.Button(gui.ButtonCfg{Label: "复制", OnClick: func(gui.EventCtx) { a.Copy(r.ID) }}))
+		actions = append(actions, gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "copy"), OnClick: func(gui.EventCtx) { a.Copy(r.ID) }}))
 	}
-	actions = append(actions, gui.Button(gui.ButtonCfg{Label: "显示", OnClick: func(gui.EventCtx) { a.Reveal(r.ID) }}))
+	actions = append(actions, gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "reveal"), OnClick: func(gui.EventCtx) { a.Reveal(r.ID) }}))
 
 	return gui.Column(gui.ContainerCfg{Content: []gui.View{
 		gui.Text(gui.TextCfg{Text: r.Title}),
-		gui.Text(gui.TextCfg{Text: r.Meta + " · " + stateLabel(r.State)}),
+		gui.Text(gui.TextCfg{Text: r.Meta + " · " + stateLabel(a.Lang, r.State)}),
 		gui.Row(gui.ContainerCfg{Content: actions}),
 	}})
 }
