@@ -292,3 +292,40 @@ func TestMDNSInstanceOrDefault(t *testing.T) {
 		t.Errorf("default instance not sanitized: %q", got)
 	}
 }
+
+func TestPathUsesUserConfigDir(t *testing.T) {
+	t.Setenv("E1CTL_CONFIG", "")
+	dir := t.TempDir()
+	orig := userConfigDir
+	userConfigDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { userConfigDir = orig })
+	if got, want := Path(), filepath.Join(dir, "e1ctl", "config.yaml"); got != want {
+		t.Errorf("Path() = %q, want %q", got, want)
+	}
+}
+
+func TestStoreDefaultUsesDataDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	orig := goos
+	goos = "linux"
+	t.Cleanup(func() { goos = orig })
+	cfg := Default()
+	applyDefaults(&cfg)
+	if want := filepath.Join(dir, "e1ctl", "e1.db"); cfg.StorePath != want {
+		t.Errorf("StorePath = %q, want %q", cfg.StorePath, want)
+	}
+}
+
+func TestStoreDefaultUsesWindowsAppData(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LocalAppData", dir)
+	orig := goos
+	goos = "windows"
+	t.Cleanup(func() { goos = orig })
+	cfg := Default()
+	applyDefaults(&cfg)
+	if want := filepath.Join(dir, "e1ctl", "e1.db"); cfg.StorePath != want {
+		t.Errorf("StorePath = %q, want %q", cfg.StorePath, want)
+	}
+}

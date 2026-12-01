@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,13 @@ import (
 
 // mdnsServiceRE matches a DNS-SD service type such as _e1ctl._tcp.
 var mdnsServiceRE = regexp.MustCompile(`^_[^_]+\._(tcp|udp)$`)
+
+// userConfigDir and goos are variables so tests can exercise the Windows path
+// branch on any host.
+var (
+	userConfigDir = os.UserConfigDir
+	goos          = runtime.GOOS
+)
 
 // Duration is a time.Duration that reads as "30s" / "1m30s" in YAML.
 type Duration time.Duration
@@ -154,20 +162,39 @@ func Default() Config {
 	}
 }
 
-// Path is the config file location: $E1CTL_CONFIG, else
-// $XDG_CONFIG_HOME/e1ctl/config.yaml, else ~/.config/e1ctl/config.yaml.
+// Path is the config file location: $E1CTL_CONFIG, else the per-user config
+// directory (os.UserConfigDir: $XDG_CONFIG_HOME or ~/.config on Linux,
+// %AppData% on Windows), else ~/.config/e1ctl/config.yaml.
 func Path() string {
 	if p := os.Getenv("E1CTL_CONFIG"); p != "" {
 		return p
 	}
-	if x := os.Getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "e1ctl", "config.yaml")
+	if dir, err := userConfigDir(); err == nil {
+		return filepath.Join(dir, "e1ctl", "config.yaml")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
 	return filepath.Join(home, ".config", "e1ctl", "config.yaml")
+}
+
+// dataDir is the per-user data directory: %LocalAppData% on Windows, else
+// $XDG_DATA_HOME or ~/.local/share.
+func dataDir() string {
+	if goos == "windows" {
+		if d := os.Getenv("LocalAppData"); d != "" {
+			return d
+		}
+	}
+	if x := os.Getenv("XDG_DATA_HOME"); x != "" {
+		return x
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "."
+	}
+	return filepath.Join(home, ".local", "share")
 }
 
 // LoadFrom reads a specific config file and applies environment overrides.
@@ -348,11 +375,7 @@ func applyDefaults(cfg *Config) {
 		cfg.AudioDir = filepath.Join(home, "Music", "E1录音")
 	}
 	if cfg.StorePath == "" {
-		if x := os.Getenv("XDG_DATA_HOME"); x != "" {
-			cfg.StorePath = filepath.Join(x, "e1ctl", "e1.db")
-		} else {
-			cfg.StorePath = filepath.Join(home, ".local", "share", "e1ctl", "e1.db")
-		}
+		cfg.StorePath = filepath.Join(dataDir(), "e1ctl", "e1.db")
 	}
 	cfg.AudioDir = expandHome(cfg.AudioDir, home)
 	cfg.StorePath = expandHome(cfg.StorePath, home)
