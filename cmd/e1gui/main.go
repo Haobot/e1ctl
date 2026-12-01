@@ -54,6 +54,7 @@ func main() {
 		OnInit: func(w *gui.Window) {
 			a.Window = w
 			w.SetView(views.Root)
+			go a.Refresh(ctx)
 		},
 	})
 	go func() {

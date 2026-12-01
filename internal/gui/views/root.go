@@ -5,23 +5,15 @@
 package views
 
 import (
-	egui "e1ctl/internal/gui"
-
 	gui "github.com/go-gui-org/go-gui/gui"
 )
 
-// Root is the placeholder first view; later tasks replace it with the hero
-// and library.
+// Root is the main window: the hero on top, the library below.
 func Root(w *gui.Window) gui.View {
-	a := gui.State[egui.App](w)
-	status := "connected"
-	if a == nil || a.C == nil {
-		status = "connecting…"
-	}
 	return gui.Column(gui.ContainerCfg{
 		Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: "E1 Recorder"}),
-			gui.Text(gui.TextCfg{Text: status}),
+			heroView(w),
+			gui.Text(gui.TextCfg{Text: "录音列表（即将推出）"}),
 		},
 	})
 }
