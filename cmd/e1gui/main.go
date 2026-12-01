@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"os"
@@ -17,10 +18,24 @@ import (
 	"e1ctl/internal/gui/views"
 
 	gui "github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/appinfo"
 	"github.com/go-gui-org/go-gui/gui/backend"
 )
 
+//go:embed appinfo.toml
+var appinfoTOML []byte
+
 func main() {
+	release, second, err := egui.Acquire()
+	if err != nil {
+		fatal(err)
+	}
+	if second {
+		fmt.Println("e1gui is already running")
+		return
+	}
+	defer release()
+
 	var connect, cfgPath string
 	flag.StringVar(&connect, "connect", "", "attach to this server URL instead of starting the embedded engine")
 	flag.StringVar(&cfgPath, "config", "", "config file (default from the OS config dir)")
@@ -52,6 +67,7 @@ func main() {
 	a.GUIApp = gapp
 	w := gui.NewWindow(gui.WindowCfg{
 		State:          a,
+		AppInfo:        appinfo.MustParse(appinfoTOML),
 		Title:          "E1 Recorder",
 		Width:          1100,
 		Height:         720,

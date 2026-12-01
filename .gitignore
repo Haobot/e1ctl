@@ -1,4 +1,6 @@
 /e1ctl
+/e1gui
+/e1gui.exe
 /build/
 /pen/e1wifi/build/
 /examples/e1-discovery/discover-arm64

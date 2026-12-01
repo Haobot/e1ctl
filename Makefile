@@ -14,7 +14,7 @@ PEN_DIR        ?=
 PEN_SRC        ?= $(if $(PEN_DIR),$(PEN_DIR)/e1wifi,./pen/e1wifi)
 ASSET_UPLOADER := $(ASSETS)/e1wifi-arm64
 
-.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build gui gui-windows gui-package
 
 all: build
 
@@ -80,3 +80,12 @@ install: build
 # shell.json edit.
 install-plugin:
 	./omarchy/install-plugin.sh
+
+# e1gui — the desktop front end. Both targets are CGO-free.
+gui:
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o e1gui ./cmd/e1gui
+
+gui-windows:
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o e1gui.exe ./cmd/e1gui
+
+gui-package: gui gui-windows
