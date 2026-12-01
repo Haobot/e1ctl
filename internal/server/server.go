@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,6 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/devices", s.handleDevices)
 	mux.HandleFunc("GET /v1/status", s.handleStatus)
 	mux.HandleFunc("GET /v1/recordings", s.handleRecordings)
+	mux.HandleFunc("GET /v1/library", s.handleLibrary)
 	mux.HandleFunc("GET /v1/recordings/{id}", s.handleRecording)
 	mux.HandleFunc("GET /v1/recordings/{id}/audio", s.handleAudio)
 	mux.HandleFunc("POST /v1/sync", s.handleSync)
@@ -393,6 +395,66 @@ func (s *Server) handleRecordings(w http.ResponseWriter, r *http.Request) {
 		}
 		e := entry{Recording: rec, State: state, Local: lr.LocalPath}
 		out = append(out, e)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// libraryEntry is one local-first recording row for the GUI.
+type libraryEntry struct {
+	ID          string    `json:"id"`
+	Serial      string    `json:"serial"`
+	Title       string    `json:"title"`
+	Type        string    `json:"type"`
+	Created     time.Time `json:"created"`
+	DurationSec int       `json:"durationSec"`
+	Size        int64     `json:"size"`
+	WavPath     string    `json:"wavPath"`
+	LocalPath   string    `json:"localPath,omitempty"`
+	Status      string    `json:"status"`
+	State       string    `json:"state"` // copied | failed | on-pen
+}
+
+// handleLibrary lists the store's recordings, newest first. Unlike
+// /v1/recordings it needs no pen attached.
+func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := store.Filter{Serial: q.Get("serial")}
+	if since := q.Get("since"); since != "" {
+		t, err := time.Parse(time.RFC3339, since)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "bad since")
+			return
+		}
+		f.Since = t
+	}
+	if limit := q.Get("limit"); limit != "" {
+		n, err := strconv.Atoi(limit)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "bad limit")
+			return
+		}
+		f.Limit = n
+	}
+	rows, err := s.store.ListRecordings(r.Context(), f)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]libraryEntry, 0, len(rows))
+	for _, rec := range rows {
+		state := "on-pen"
+		switch {
+		case rec.Status == store.StatusCopied && rec.LocalPath != "":
+			state = "copied"
+		case rec.Status == store.StatusFailed:
+			state = "failed"
+		}
+		out = append(out, libraryEntry{
+			ID: rec.ID, Serial: rec.Serial, Title: rec.Title, Type: rec.Type,
+			Created: rec.Created, DurationSec: rec.DurationSec, Size: rec.Size,
+			WavPath: rec.WavPath, LocalPath: rec.LocalPath, Status: rec.Status,
+			State: state,
+		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
