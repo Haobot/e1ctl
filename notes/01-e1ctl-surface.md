@@ -268,3 +268,7 @@ under `%h/Music`, so copies are unaffected.
 7. **`sync_on_start` is on by default**, so a running server may already be
    syncing when the UI asks. The UI should read `/v1/jobs` before starting
    another sync.
+8. **No mic, recording or button control.** The API is sync-only; driving the
+   pen's microphone, recorder or physical keys requires a pen-side daemon using
+   ALSA and evdev. See
+   [10-pen-side-app-apis.md](10-pen-side-app-apis.md).

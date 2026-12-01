@@ -486,7 +486,8 @@ This repository: `README.md` (§1 device facts), `internal/e1/detect.go`
 (probe), `internal/e1/programs.go:28-36,196-306,381-405` (destinations,
 install/start, push), `internal/assets/{e1sync.sh,auto_reboot.sh}`,
 `examples/e1-hello/` (native-menu demo), `notes/01-e1ctl-surface.md`,
-`notes/03-wifi-capabilities.md`.
+`notes/03-wifi-capabilities.md`, `notes/10-pen-side-app-apis.md` (condensed
+interface reference).
 
 External projects:
 
