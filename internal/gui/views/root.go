@@ -20,7 +20,7 @@ func Root(w *gui.Window) gui.View {
 	return gui.Column(gui.ContainerCfg{
 		Content: []gui.View{
 			heroView(w),
-			gui.Text(gui.TextCfg{Text: "录音列表（即将推出）"}),
+			libraryView(w),
 		},
 	})
 }

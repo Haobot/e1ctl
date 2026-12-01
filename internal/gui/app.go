@@ -6,6 +6,7 @@ package gui
 
 import (
 	"context"
+	"net/url"
 	"time"
 
 	"e1ctl/internal/config"
@@ -31,6 +32,10 @@ type App struct {
 	Syncing  bool
 	Err      string
 
+	Entries []Entry
+	Filter  string
+	Query   string
+
 	Setup     []SetupStep
 	ShowSetup bool
 	Detecting bool
@@ -38,7 +43,7 @@ type App struct {
 
 // NewApp builds the window state.
 func NewApp(c *Client, eng *Engine, cfg config.Config) *App {
-	return &App{C: c, Engine: eng, cfg: cfg}
+	return &App{C: c, Engine: eng, cfg: cfg, Filter: "all"}
 }
 
 // Queue runs fn on the UI goroutine.
@@ -49,20 +54,26 @@ func (a *App) Queue(fn func(*gui.Window)) {
 	a.Window.QueueCommand(fn)
 }
 
-// Refresh fetches the hero data in the background and applies it on the UI
-// goroutine. Call it with a goroutine, not from the event loop.
+// Refresh fetches the hero and library data in the background and applies it
+// on the UI goroutine. Call it with a goroutine, not from the event loop.
 func (a *App) Refresh(ctx context.Context) {
-	snap, err := FetchSnapshot(ctx, a.C)
+	snap, snapErr := FetchSnapshot(ctx, a.C)
+	entries, libErr := FetchLibrary(ctx, a.C)
 	a.Queue(func(*gui.Window) {
-		if err != nil {
-			a.Err = err.Error()
-			return
+		if snapErr != nil {
+			a.Err = snapErr.Error()
+		} else {
+			a.Err = ""
+			a.Device = snap.Device
+			a.Pens = snap.Pens
+			a.Jobs = snap.Jobs
+			a.LastSync = snap.LastSync
 		}
-		a.Err = ""
-		a.Device = snap.Device
-		a.Pens = snap.Pens
-		a.Jobs = snap.Jobs
-		a.LastSync = snap.LastSync
+		if libErr != nil {
+			a.Err = libErr.Error()
+		} else {
+			a.Entries = entries
+		}
 	})
 }
 
@@ -98,4 +109,52 @@ func (a *App) FinishSetup() {
 	}
 	a.ShowSetup = false
 	a.Refresh(a.Window.Ctx())
+}
+
+// SetFilter sets the library filter pill.
+func (a *App) SetFilter(f string) {
+	a.Queue(func(*gui.Window) { a.Filter = f })
+}
+
+// SetQuery sets the library search text.
+func (a *App) SetQuery(q string) {
+	a.Queue(func(*gui.Window) { a.Query = q })
+}
+
+func (a *App) entry(id string) (Entry, bool) {
+	for _, e := range a.Entries {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return Entry{}, false
+}
+
+// Open plays a local recording in the system player.
+func (a *App) Open(id string) {
+	e, ok := a.entry(id)
+	if !ok || e.LocalPath == "" {
+		return
+	}
+	go func() { _ = OpenPath(e.LocalPath) }()
+}
+
+// Reveal opens the folder containing a local recording.
+func (a *App) Reveal(id string) {
+	e, ok := a.entry(id)
+	if !ok || e.LocalPath == "" {
+		return
+	}
+	go func() { _ = RevealPath(e.LocalPath) }()
+}
+
+// Copy asks the server to copy one recording from the pen. The route is added
+// in the server's M4; until then this is a no-op that reports nothing.
+func (a *App) Copy(id string) {
+	if a.Window == nil {
+		return
+	}
+	go func() {
+		_, _ = a.C.Post(a.Window.Ctx(), "/v1/recordings/"+url.PathEscape(id)+"/pull", nil)
+	}()
 }
