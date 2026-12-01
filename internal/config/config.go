@@ -133,7 +133,7 @@ func truncateLabel(s string) string {
 
 // Default returns the configuration used when the file is absent.
 func Default() Config {
-	return Config{
+	cfg := Config{
 		ADBPath:        "adb",
 		DeviceName:     "搜狗E1",
 		MinDurationSec: 10,
@@ -160,6 +160,8 @@ func Default() Config {
 		PullTimeout: Duration(1800 * time.Second),
 		ADBTimeout:  Duration(120 * time.Second),
 	}
+	applyDefaults(&cfg)
+	return cfg
 }
 
 // Path is the config file location: $E1CTL_CONFIG, else the per-user config

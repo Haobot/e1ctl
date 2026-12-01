@@ -95,3 +95,38 @@ func TestLibraryBadSince(t *testing.T) {
 		t.Fatalf("since = %d, want 400", rr.Code)
 	}
 }
+
+func TestLibraryLimit(t *testing.T) {
+	cfg := config.Default()
+	s, st := testServer(t, cfg)
+	ctx := context.Background()
+	for i, title := range []string{"a", "b", "c"} {
+		if err := st.UpsertRecording(ctx, store.Recording{
+			ID: "e1:fake-e1-0001:/mnt/sdcard/" + title + ".wav", Serial: "fake-e1-0001",
+			Title: title, WavPath: "/mnt/sdcard/" + title + ".wav",
+			Created: time.Now().UTC().Add(time.Duration(i) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := s.Handler()
+	for _, q := range []string{"limit=0", "limit=-1"} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/library?"+q))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s = %d: %s", q, rr.Code, rr.Body.String())
+		}
+		var got []libraryEntry
+		if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 3 {
+			t.Errorf("%s len = %d, want 3", q, len(got))
+		}
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, loopbackReq(t, http.MethodGet, "/v1/library?limit=abc"))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("limit=abc = %d, want 400", rr.Code)
+	}
+}

@@ -329,3 +329,12 @@ func TestStoreDefaultUsesWindowsAppData(t *testing.T) {
 		t.Errorf("StorePath = %q, want %q", cfg.StorePath, want)
 	}
 }
+
+func TestDefaultStorePathIsSet(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	cfg := Default()
+	if want := filepath.Join(dir, "e1ctl", "e1.db"); cfg.StorePath != want {
+		t.Errorf("Default().StorePath = %q, want %q", cfg.StorePath, want)
+	}
+}
