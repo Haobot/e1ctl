@@ -30,6 +30,10 @@ type App struct {
 	Selected string
 	Syncing  bool
 	Err      string
+
+	Setup     []SetupStep
+	ShowSetup bool
+	Detecting bool
 }
 
 // NewApp builds the window state.
@@ -73,4 +77,25 @@ func (a *App) Sync(ctx context.Context) {
 		a.Queue(func(*gui.Window) { a.Syncing = false })
 		a.Refresh(ctx)
 	}()
+}
+
+// RunDetect re-runs the prerequisite detectors in the background.
+func (a *App) RunDetect(ctx context.Context) {
+	a.Queue(func(*gui.Window) { a.Detecting = true })
+	go func() {
+		steps := DetectSetup(ctx, a.cfg.ADBPath)
+		a.Queue(func(*gui.Window) {
+			a.Setup = steps
+			a.Detecting = false
+		})
+	}()
+}
+
+// FinishSetup leaves the setup state for the hero.
+func (a *App) FinishSetup() {
+	if a.Window == nil {
+		return
+	}
+	a.ShowSetup = false
+	a.Refresh(a.Window.Ctx())
 }

@@ -5,11 +5,18 @@
 package views
 
 import (
+	egui "e1ctl/internal/gui"
+
 	gui "github.com/go-gui-org/go-gui/gui"
 )
 
-// Root is the main window: the hero on top, the library below.
+// Root is the main window: the setup state when a prerequisite is missing,
+// otherwise the hero on top and the library below.
 func Root(w *gui.Window) gui.View {
+	a := gui.State[egui.App](w)
+	if a != nil && a.ShowSetup {
+		return setupView(w)
+	}
 	return gui.Column(gui.ContainerCfg{
 		Content: []gui.View{
 			heroView(w),

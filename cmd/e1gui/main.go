@@ -55,6 +55,17 @@ func main() {
 			a.Window = w
 			w.SetView(views.Root)
 			go a.Refresh(ctx)
+			go func() {
+				steps := egui.DetectSetup(ctx, cfg.ADBPath)
+				a.Queue(func(*gui.Window) {
+					a.Setup = steps
+					for _, s := range steps {
+						if !s.OK {
+							a.ShowSetup = true
+						}
+					}
+				})
+			}()
 		},
 	})
 	go func() {
