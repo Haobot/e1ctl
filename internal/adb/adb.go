@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -74,7 +73,7 @@ func (c *Client) RunTimeout(ctx context.Context, timeout time.Duration, args ...
 		return Result{Code: -1, Err: err.Error()}, err
 	}
 	cmd := exec.Command(c.Path, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
@@ -131,14 +130,6 @@ func (c *Client) RunTimeout(ctx context.Context, timeout time.Duration, args ...
 		return res, ctx.Err()
 	}
 	return res, waitErr
-}
-
-func killProcessGroup(cmd *exec.Cmd) {
-	if cmd.Process == nil {
-		return
-	}
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	_ = cmd.Process.Kill()
 }
 
 // StartServer runs `adb start-server`, which is idempotent.
