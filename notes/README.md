@@ -22,6 +22,8 @@ mDNS/DNS-SD so the pen's `examples/e1-discovery` app can find it on a LAN.
 | [10-pen-side-app-apis.md](10-pen-side-app-apis.md) | Reference for apps running on the pen: stock-binary analysis, ALSA mic capture and routing, the full recording schema and enums, the verified evdev key map, the version-pinned stock-menu patch, and community loopback HTTP APIs |
 | [11-qianwen-platform-apis-models.md](11-qianwen-platform-apis-models.md) | 千问AI平台 developer platform: access and key types, OpenAI/Anthropic/DashScope protocols, the API surface, the model catalog and specs, pricing, and integration gotchas |
 | [12-pen-ptt-chat-design.md](12-pen-ptt-chat-design.md) | Brainstorm for a push-to-talk voice-chat app on the pen using Qianwen realtime APIs: architecture options, model choice, pen audio pipeline, PTT state machine, security, cost, deep-review notes, improvement brainstorm and an MVP sketch |
+| [13-cross-platform-go-gui.md](13-cross-platform-go-gui.md) | Cross-platform Go GUI research: Fyne, Gio, go-gui, unison and Wails compared, what “pure Go” means at build time, verified Linux/Windows build commands on this host, CGO/MinGW/Docker trade-offs, icons/manifests, packaging, code signing, CI, and how it applies to an `e1ctl` GUI client |
+| [14-e1gui-design.md](14-e1gui-design.md) | Design for `e1gui`: a go-gui front end linked into the same binary as the `e1ctl` engine, with a sync-first hero, a full-window first-run setup state, a compact recordings library, an HTTP in-process boundary, threading model, Linux/Windows behaviour, settings and single-instance, build/packaging, milestones and open questions |
 
 Reading order: start with 01 (interface reference), then 03–06, which are
 standalone — 03 toward a possible Wi-Fi path, 04 toward cloud speech features,
@@ -33,7 +35,12 @@ reference for the pen-side mic/recording/button interfaces, drawing on 05 and 06
 a stock-binary analysis, and community projects. Note 11 is a platform-wide
 reference for the 千问AI平台 APIs and model catalog, complementing note 04’s
 speech focus. Note 12 is a design brainstorm for a pen-side push-to-talk chat
-app using those realtime APIs, drawing on notes 05, 10 and 11.
+app using those realtime APIs, drawing on notes 05, 10 and 11. Note 13 is
+standalone research on writing a cross-platform Go GUI app and building it for
+Linux and Windows on this machine, toward a possible `e1ctl` GUI client. Note
+14 is the design that follows from it: a go-gui front end linked into one
+binary with the engine. The implementation plans live in
+`docs/superpowers/plans/`.
 
 ## Archived
 
