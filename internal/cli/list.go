@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	e1app "e1ctl/internal/app"
 	"e1ctl/internal/e1"
 	"e1ctl/internal/store"
 )
@@ -95,7 +96,7 @@ func newListCmd() *cobra.Command {
 	return cmd
 }
 
-func stateOf(r e1.Recording, local store.Recording, d e1.Device, a *App) string {
+func stateOf(r e1.Recording, local store.Recording, d e1.Device, a *e1app.App) string {
 	if local.Status == store.StatusCopied && local.LocalPath != "" {
 		return "copied"
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	e1app "e1ctl/internal/app"
 	"e1ctl/internal/e1"
 	"e1ctl/internal/store"
 )
@@ -89,7 +90,7 @@ func newPullCmd() *cobra.Command {
 
 // findRecording resolves an id, a wav path, or a local file name to a pen
 // recording.
-func findRecording(ctx context.Context, a *App, d e1.Device, want string) (e1.Recording, error) {
+func findRecording(ctx context.Context, a *e1app.App, d e1.Device, want string) (e1.Recording, error) {
 	recs, err := e1.ListReadings(ctx, a.ADB, d, a.Config.DBMode, a.Config.Timezone)
 	if err != nil {
 		return e1.Recording{}, err

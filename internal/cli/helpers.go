@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	e1app "e1ctl/internal/app"
 	"e1ctl/internal/config"
 	"e1ctl/internal/e1"
 )
@@ -51,18 +52,18 @@ func getJSON(ctx context.Context, cfg config.Config, path string, dst any) error
 	return json.NewDecoder(res.Body).Decode(dst)
 }
 
-func listDevices(ctx context.Context, a *App) ([]e1.Device, error) {
+func listDevices(ctx context.Context, a *e1app.App) ([]e1.Device, error) {
 	return e1.List(ctx, a.ADB)
 }
 
-func pickDevice(ctx context.Context, a *App, serial string) (e1.Device, error) {
+func pickDevice(ctx context.Context, a *e1app.App, serial string) (e1.Device, error) {
 	return e1.PickWith(ctx, a.ADB, serial, e1.ClockPolicy{
 		Enabled:  a.Config.SyncClock,
 		MaxDrift: a.Config.ClockMaxDrift.Duration(),
 	})
 }
 
-func deviceStatus(ctx context.Context, a *App, d e1.Device) e1.Status {
+func deviceStatus(ctx context.Context, a *e1app.App, d e1.Device) e1.Status {
 	return e1.GetStatus(ctx, a.ADB, d, a.Store)
 }
 

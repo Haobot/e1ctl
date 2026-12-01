@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	e1app "e1ctl/internal/app"
 	"e1ctl/internal/config"
 )
 
@@ -50,7 +51,7 @@ func NewRootCmd() *cobra.Command {
 
 // Execute runs the command tree and returns the process exit code.
 func Execute() int {
-	ctx, cancel := Ctx()
+	ctx, cancel := e1app.Ctx()
 	defer cancel()
 	root := NewRootCmd()
 	root.SetContext(ctx)
@@ -101,10 +102,10 @@ func loadConfig() (config.Config, error) {
 }
 
 // app builds the runtime for a command that needs the store.
-func app() (*App, error) {
+func app() (*e1app.App, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
 	}
-	return NewApp(cfg)
+	return e1app.New(cfg)
 }
