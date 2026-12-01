@@ -6,6 +6,7 @@ package gui
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"time"
 
@@ -27,6 +28,7 @@ type App struct {
 	Device   *e1.Device
 	Pens     []pendisco.Pen
 	Jobs     []store.Job
+	Programs *e1.Programs
 	LastSync time.Time
 	Selected string
 	Syncing  bool
@@ -40,13 +42,13 @@ type App struct {
 	Theme string
 	Tray  bool
 
-	GUIApp       *gui.App
-	TrayHandle   *gui.SystemTrayHandle
-	ShowAdvanced bool
-
 	ProgressDone  int
 	ProgressTotal int
 	ProgressFile  string
+
+	GUIApp       *gui.App
+	TrayHandle   *gui.SystemTrayHandle
+	ShowAdvanced bool
 
 	Setup     []SetupStep
 	ShowSetup bool
@@ -58,28 +60,6 @@ func NewApp(c *Client, eng *Engine, cfg config.Config) *App {
 	return &App{C: c, Engine: eng, cfg: cfg, Filter: "all", Lang: "zh-CN", Theme: "system", Tray: true}
 }
 
-// SetLang switches the UI language and persists it.
-func (a *App) SetLang(lang string) {
-	a.Lang = lang
-	a.saveSettings()
-}
-
-// SetTheme switches the theme preference and persists it.
-func (a *App) SetTheme(theme string) {
-	a.Theme = theme
-	a.saveSettings()
-}
-
-func (a *App) saveSettings() {
-	if a.Window == nil {
-		return
-	}
-	_ = SaveSettings(a.Window, Settings{Lang: a.Lang, Theme: a.Theme, Tray: a.Tray, Filter: a.Filter})
-}
-
-// APIURL is the embedded server's address.
-func (a *App) APIURL() string { return "http://" + a.cfg.Server.Addr }
-
 // Queue runs fn on the UI goroutine.
 func (a *App) Queue(fn func(*gui.Window)) {
 	if a.Window == nil {
@@ -88,11 +68,15 @@ func (a *App) Queue(fn func(*gui.Window)) {
 	a.Window.QueueCommand(fn)
 }
 
+// hasPen reports whether a pen is reachable.
+func (a *App) HasPen() bool { return a.Device != nil || len(a.Pens) > 0 }
+
 // Refresh fetches the hero and library data in the background and applies it
 // on the UI goroutine. Call it with a goroutine, not from the event loop.
 func (a *App) Refresh(ctx context.Context) {
 	snap, snapErr := FetchSnapshot(ctx, a.C)
 	entries, libErr := FetchLibrary(ctx, a.C)
+	programs, _ := FetchPrograms(ctx, a.C)
 	a.Queue(func(*gui.Window) {
 		if snapErr != nil {
 			a.Err = snapErr.Error()
@@ -108,40 +92,103 @@ func (a *App) Refresh(ctx context.Context) {
 		} else {
 			a.Entries = entries
 		}
+		if programs != nil {
+			a.Programs = programs
+		}
 	})
 }
 
-// Sync starts a sync in the background and streams its progress.
+// Sync starts a sync, streams its progress and finishes on a terminal event or
+// when the jobs list says nothing is running.
 func (a *App) Sync(ctx context.Context) {
 	if a.Syncing {
 		return
 	}
 	a.Queue(func(*gui.Window) { a.Syncing = true })
+	lang := a.Lang
+	done := make(chan struct{}, 1)
 	go func() {
 		_, _ = a.C.Post(ctx, "/v1/sync", map[string]any{"dry_run": false})
-		_ = ReadEvents(ctx, a.C, a.onEvent)
-		a.Queue(func(*gui.Window) { a.Syncing = false })
-		a.Refresh(ctx)
+		go func() {
+			_ = ReadEvents(ctx, a.C, func(e Event) { a.onEvent(e, done, lang) })
+		}()
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				a.finishSync()
+				return
+			case <-done:
+				a.finishSync()
+				return
+			case <-ticker.C:
+				if !a.jobsRunning(ctx) {
+					a.finishSync()
+					return
+				}
+			}
+		}
 	}()
 }
 
+func (a *App) finishSync() {
+	a.Queue(func(*gui.Window) { a.Syncing = false })
+	if a.Window != nil {
+		a.Refresh(a.Window.Ctx())
+	}
+}
+
+func (a *App) jobsRunning(ctx context.Context) bool {
+	b, err := a.C.Get(ctx, "/v1/jobs")
+	if err != nil {
+		return false
+	}
+	var jobs []store.Job
+	if err := json.Unmarshal(b, &jobs); err != nil {
+		return false
+	}
+	for _, j := range jobs {
+		if j.State == store.JobRunning {
+			return true
+		}
+	}
+	return false
+}
+
 // onEvent applies one SSE event on the UI goroutine and fires notifications.
-func (a *App) onEvent(e Event) {
+// A failed event that names a file is one failed recording, not the end.
+func (a *App) onEvent(e Event, done chan<- struct{}, lang string) {
 	a.Queue(func(*gui.Window) {
 		switch e.Kind {
 		case "copying":
 			a.ProgressFile, _ = e.Fields["file"].(string)
 			a.ProgressDone = intField(e.Fields["done"])
 			a.ProgressTotal = intField(e.Fields["total"])
-		case "done", "failed":
+		case "done":
 			a.ProgressDone, a.ProgressTotal, a.ProgressFile = 0, 0, ""
+		case "failed":
+			if _, perFile := e.Fields["file"]; !perFile {
+				a.ProgressDone, a.ProgressTotal, a.ProgressFile = 0, 0, ""
+			}
 		}
 	})
 	switch e.Kind {
 	case "done":
-		a.notify(T(a.Lang, "sync.done"), "录音已更新")
+		a.notify(T(lang, "sync.done"), "录音已更新")
+		select {
+		case done <- struct{}{}:
+		default:
+		}
 	case "failed":
-		a.notify(T(a.Lang, "sync.failed"), "请查看日志")
+		if _, perFile := e.Fields["file"]; perFile {
+			return
+		}
+		a.notify(T(lang, "sync.failed"), "请查看日志")
+		select {
+		case done <- struct{}{}:
+		default:
+		}
 	}
 }
 
@@ -154,6 +201,20 @@ func intField(v any) int {
 	default:
 		return 0
 	}
+}
+
+// FetchPrograms loads the pen program health; it needs a pen, so a failure is
+// not an error for the GUI.
+func FetchPrograms(ctx context.Context, c *Client) (*e1.Programs, error) {
+	b, err := c.Get(ctx, "/v1/programs")
+	if err != nil {
+		return nil, err
+	}
+	var p e1.Programs
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 // RunDetect re-runs the prerequisite detectors in the background.
@@ -185,6 +246,11 @@ func (a *App) SetFilter(f string) {
 // SetQuery sets the library search text.
 func (a *App) SetQuery(q string) {
 	a.Queue(func(*gui.Window) { a.Query = q })
+}
+
+// SetSelected sets the selected pen.
+func (a *App) SetSelected(name string) {
+	a.Queue(func(*gui.Window) { a.Selected = name })
 }
 
 func (a *App) entry(id string) (Entry, bool) {
@@ -223,4 +289,42 @@ func (a *App) Copy(id string) {
 	go func() {
 		_, _ = a.C.Post(a.Window.Ctx(), "/v1/recordings/"+url.PathEscape(id)+"/pull", nil)
 	}()
+}
+
+// SetLang switches the UI language and persists it.
+func (a *App) SetLang(lang string) {
+	a.Lang = lang
+	a.saveSettings()
+}
+
+// SetTheme switches the theme preference and persists it.
+func (a *App) SetTheme(theme string) {
+	a.Theme = theme
+	a.saveSettings()
+}
+
+func (a *App) saveSettings() {
+	if a.Window == nil {
+		return
+	}
+	_ = SaveSettings(a.Window, Settings{Lang: a.Lang, Theme: a.Theme, Tray: a.Tray, Filter: a.Filter})
+}
+
+// APIURL is the server the GUI is talking to.
+func (a *App) APIURL() string {
+	if a.Engine != nil && a.Engine.BaseURL() != "" {
+		return a.Engine.BaseURL()
+	}
+	return "http://" + a.cfg.Server.Addr
+}
+
+// APIToken is the configured server token (Advanced only).
+func (a *App) APIToken() string { return a.cfg.Server.AuthToken }
+
+// Logs returns the engine's recent log lines.
+func (a *App) Logs() []string {
+	if a.Engine == nil {
+		return nil
+	}
+	return a.Engine.Logs()
 }

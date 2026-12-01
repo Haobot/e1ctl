@@ -11,17 +11,15 @@ import (
 )
 
 // Root is the main window: the setup state when a prerequisite is missing,
-// otherwise the hero on top and the library below.
+// otherwise the hero, the library and (optionally) Advanced.
 func Root(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
 	if a != nil && a.ShowSetup {
 		return setupView(w)
 	}
-	return gui.Column(gui.ContainerCfg{
-		Content: []gui.View{
-			heroView(w),
-			libraryView(w),
-			advancedView(w),
-		},
-	})
+	content := []gui.View{heroView(w), libraryView(w)}
+	if a != nil && a.ShowAdvanced {
+		content = append(content, advancedView(w))
+	}
+	return gui.Column(gui.ContainerCfg{Content: content})
 }

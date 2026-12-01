@@ -7,9 +7,30 @@ import (
 	"fmt"
 
 	egui "e1ctl/internal/gui"
+	"e1ctl/internal/pendisco"
 
 	gui "github.com/go-gui-org/go-gui/gui"
 )
+
+func clockLabel(lang, clock string) string {
+	switch clock {
+	case "synced":
+		return egui.T(lang, "clock.synced")
+	case "rtc_ok":
+		return egui.T(lang, "clock.rtc_ok")
+	case "estimated":
+		return egui.T(lang, "clock.estimated")
+	default:
+		return egui.T(lang, "clock.unknown")
+	}
+}
+
+func storageLabel(lang string, free *int64) string {
+	if free == nil {
+		return fmt.Sprintf(egui.T(lang, "storage"), "?")
+	}
+	return fmt.Sprintf(egui.T(lang, "storage"), fmt.Sprintf("%.1f GB", float64(*free)/1e9))
+}
 
 // heroView renders the pen status and the Sync button.
 func heroView(w *gui.Window) gui.View {
@@ -35,15 +56,15 @@ func heroView(w *gui.Window) gui.View {
 		lastSync = a.LastSync.Local().Format("2006-01-02 15:04")
 	}
 
-	pens := make([]string, 0, len(a.Pens))
-	for _, p := range a.Pens {
-		pens = append(pens, p.Name)
-	}
-
 	children := []gui.View{
 		gui.Text(gui.TextCfg{Text: name, TextStyle: gui.CurrentTheme().TextStyleDisplay}),
 		gui.Text(gui.TextCfg{Text: status}),
 		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "lastSync") + " " + lastSync}),
+	}
+	if a.Device != nil {
+		children = append(children, gui.Text(gui.TextCfg{Text: clockLabel(a.Lang, a.Device.Clock) + " · " + storageLabel(a.Lang, a.Device.FreeBytes)}))
+	} else if len(a.Pens) == 0 {
+		children = append(children, gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "noPen")}))
 	}
 	if a.Syncing {
 		progress := egui.T(a.Lang, "syncing")
@@ -52,19 +73,25 @@ func heroView(w *gui.Window) gui.View {
 		}
 		children = append(children, gui.Text(gui.TextCfg{Text: progress}))
 	}
-	if len(pens) > 1 {
+	if len(a.Pens) > 1 {
+		sel := a.Selected
 		children = append(children, gui.Select(gui.SelectCfg{
 			ID:       "pen-select",
-			Label:    "录音笔",
-			Items:    pens,
-			Selected: []string{name},
+			Label:    egui.T(a.Lang, "pen"),
+			Items:    penNames(a.Pens),
+			Selected: []string{sel},
+			OnSelect: func(s []string, _ gui.EventCtx) {
+				if len(s) > 0 {
+					a.SetSelected(s[0])
+				}
+			},
 		}))
 	}
 	children = append(children,
 		gui.Button(gui.ButtonCfg{
 			ID:       "sync-button",
 			Label:    egui.T(a.Lang, "sync"),
-			Disabled: a.Syncing,
+			Disabled: a.Syncing || !a.HasPen(),
 			OnClick:  func(gui.EventCtx) { a.Sync(w.Ctx()) },
 		}),
 		gui.Button(gui.ButtonCfg{
@@ -79,4 +106,12 @@ func heroView(w *gui.Window) gui.View {
 		}),
 	)
 	return gui.Column(gui.ContainerCfg{Content: children})
+}
+
+func penNames(pens []pendisco.Pen) []string {
+	out := make([]string, 0, len(pens))
+	for _, p := range pens {
+		out = append(out, p.Name)
+	}
+	return out
 }

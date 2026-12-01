@@ -30,12 +30,24 @@ func stateLabel(lang, state string) string {
 func rowView(w *gui.Window, r egui.Row) gui.View {
 	a := gui.State[egui.App](w)
 	actions := []gui.View{
-		gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "open"), OnClick: func(gui.EventCtx) { a.Open(r.ID) }}),
+		gui.Button(gui.ButtonCfg{
+			Label:    egui.T(a.Lang, "open"),
+			Disabled: r.LocalPath == "",
+			OnClick:  func(gui.EventCtx) { a.Open(r.ID) },
+		}),
 	}
 	if r.LocalPath == "" {
-		actions = append(actions, gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "copy"), OnClick: func(gui.EventCtx) { a.Copy(r.ID) }}))
+		actions = append(actions, gui.Button(gui.ButtonCfg{
+			Label:    egui.T(a.Lang, "copy"),
+			Disabled: !a.HasPen(),
+			OnClick:  func(gui.EventCtx) { a.Copy(r.ID) },
+		}))
 	}
-	actions = append(actions, gui.Button(gui.ButtonCfg{Label: egui.T(a.Lang, "reveal"), OnClick: func(gui.EventCtx) { a.Reveal(r.ID) }}))
+	actions = append(actions, gui.Button(gui.ButtonCfg{
+		Label:    egui.T(a.Lang, "reveal"),
+		Disabled: r.LocalPath == "",
+		OnClick:  func(gui.EventCtx) { a.Reveal(r.ID) },
+	}))
 
 	return gui.Column(gui.ContainerCfg{Content: []gui.View{
 		gui.Text(gui.TextCfg{Text: r.Title}),

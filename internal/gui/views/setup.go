@@ -22,15 +22,45 @@ func stepTitle(lang, id, fallback string) string {
 	}
 }
 
+func setupBody(lang, id string) string {
+	switch id {
+	case "adb":
+		return egui.T(lang, "setup.adb.body")
+	case "usb":
+		return egui.T(lang, "setup.usb.body")
+	case "pen":
+		return egui.T(lang, "setup.pen.body")
+	default:
+		return ""
+	}
+}
+
+func setupHint(lang, id string) string {
+	switch id {
+	case "adb":
+		return egui.T(lang, "setup.adb.hint")
+	case "usb":
+		return egui.T(lang, "setup.usb.hint")
+	case "pen":
+		return egui.T(lang, "setup.pen.hint")
+	default:
+		return ""
+	}
+}
+
 // setupView is the full-window first-run prerequisite state.
 func setupView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
-	allOK := len(a.Setup) > 0
+	var adbOK, usbOK bool
 	for _, s := range a.Setup {
-		if !s.OK {
-			allOK = false
+		switch s.ID {
+		case "adb":
+			adbOK = s.OK
+		case "usb":
+			usbOK = s.OK
 		}
 	}
+	continuable := adbOK && usbOK
 
 	children := []gui.View{
 		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.title"), TextStyle: gui.CurrentTheme().TextStyleDisplay}),
@@ -43,10 +73,17 @@ func setupView(w *gui.Window) gui.View {
 		}
 		children = append(children,
 			gui.Text(gui.TextCfg{Text: mark + " " + stepTitle(a.Lang, s.ID, s.Title)}),
-			gui.Text(gui.TextCfg{Text: s.Body}),
+			gui.Text(gui.TextCfg{Text: setupBody(a.Lang, s.ID)}),
 		)
-		if s.Hint != "" {
-			children = append(children, gui.Text(gui.TextCfg{Text: s.Hint}))
+		if h := setupHint(a.Lang, s.ID); h != "" {
+			if s.ID == "adb" {
+				children = append(children, gui.Button(gui.ButtonCfg{
+					Label:   h,
+					OnClick: func(gui.EventCtx) { _ = egui.OpenPath(h) },
+				}))
+			} else {
+				children = append(children, gui.Text(gui.TextCfg{Text: h}))
+			}
 		}
 	}
 	children = append(children,
@@ -59,7 +96,7 @@ func setupView(w *gui.Window) gui.View {
 		gui.Button(gui.ButtonCfg{
 			ID:       "setup-done",
 			Label:    egui.T(a.Lang, "setup.continue"),
-			Disabled: !allOK || a.Detecting,
+			Disabled: !continuable || a.Detecting,
 			OnClick:  func(gui.EventCtx) { a.FinishSetup() },
 		}),
 	)
