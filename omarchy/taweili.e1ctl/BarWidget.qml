@@ -51,6 +51,8 @@ BarWidget {
   property string activeJobId: ""
   property bool refreshPending: false
   property bool startingService: false
+  // Right-click context menu (restart the plugin / take it off the bar).
+  property bool menuOpen: false
 
   readonly property bool panelOpen: panelLoader.item ? panelLoader.item.opened === true : false
 
@@ -377,6 +379,7 @@ BarWidget {
   }
 
   function open() {
+    root.menuOpen = false
     if (panelLoader.item) panelLoader.item.open()
   }
 
@@ -385,7 +388,26 @@ BarWidget {
   }
 
   function togglePanel() {
+    root.menuOpen = false
     if (panelLoader.item) panelLoader.item.toggle()
+  }
+
+  // --------------------------------------------------------------- menu
+  // Right-click menu. Restart reloads the plugin's QML; exit removes the
+  // widget from the bar (re-enable it with `omarchy plugin enable`).
+  function toggleMenu() {
+    root.menuOpen = !root.menuOpen
+    if (root.menuOpen) root.close()
+  }
+
+  function restartPlugin() {
+    root.menuOpen = false
+    Quickshell.execDetached(["omarchy-shell", "-q", "shell", "rescanPlugins"])
+  }
+
+  function exitPlugin() {
+    root.menuOpen = false
+    Quickshell.execDetached(["omarchy-shell", "-q", "shell", "setPluginEnabled", root.moduleName, "false"])
   }
 
   // ----------------------------------------------------------------- misc
@@ -539,6 +561,7 @@ BarWidget {
 
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.MiddleButton) root.refresh()
+      else if (buttonCode === Qt.RightButton) root.toggleMenu()
       else root.togglePanel()
     }
   }
@@ -574,6 +597,45 @@ BarWidget {
       color: root.bar ? root.bar.barForeground : Commons.Color.foreground
       font.family: root.bar ? root.bar.fontFamily : Style.font.family
       font.pixelSize: Style.font.caption
+    }
+  }
+
+  // Right-click menu. Its owner is a dedicated object so PopupCard's own
+  // close() (outside click / Esc) closes the menu, not the panel.
+  QtObject {
+    id: menuOwner
+    function close() { root.menuOpen = false }
+  }
+
+  PopupCard {
+    id: contextMenu
+    anchorItem: button
+    bar: root.bar
+    owner: menuOwner
+    open: root.menuOpen
+    contentWidth: contextMenu.fittedContentWidth(Style.space(180))
+    contentHeight: contextMenu.fittedContentHeight(menuColumn.implicitHeight)
+
+    Column {
+      id: menuColumn
+      anchors.fill: parent
+      spacing: Style.space(2)
+
+      Button {
+        width: menuColumn.width
+        leftAlign: true
+        text: strings.t("menu.restart")
+        foreground: root.bar ? root.bar.barForeground : Commons.Color.foreground
+        onClicked: root.restartPlugin()
+      }
+
+      Button {
+        width: menuColumn.width
+        leftAlign: true
+        text: strings.t("menu.exit")
+        foreground: root.bar ? root.bar.barForeground : Commons.Color.foreground
+        onClicked: root.exitPlugin()
+      }
     }
   }
 }

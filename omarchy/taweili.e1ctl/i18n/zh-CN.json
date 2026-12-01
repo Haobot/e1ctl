@@ -92,6 +92,8 @@
   "panel.programs.empty": "未连接录音笔。",
 
   "panel.service.title": "服务",
+  "menu.restart": "重启",
+  "menu.exit": "退出",
   "panel.keyboard.hint": "j/k 移动 · Enter 播放 · / 筛选 · Esc 关闭",
 
   "program.current": "最新",

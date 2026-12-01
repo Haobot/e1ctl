@@ -47,7 +47,7 @@ and restart the shell.
 ## Usage
 
 - **Left click** the bar icon — open/close the panel.
-- **Right click** — same as left click (open/close the panel).
+- **Right click** — context menu: **Restart** reloads the plugin, **Exit** removes it from the bar (re-enable with `omarchy plugin enable taweili.e1ctl`).
 - **Middle click** — refresh now.
 - **Keyboard** (when the panel is open): `j`/`k` or arrows move the recording
   cursor, `Enter` plays (or copies when it is not local yet), `/` or `f` focuses

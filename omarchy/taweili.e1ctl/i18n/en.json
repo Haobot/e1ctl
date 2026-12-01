@@ -92,6 +92,8 @@
   "panel.programs.empty": "No pen connected.",
 
   "panel.service.title": "Service",
+  "menu.restart": "Restart",
+  "menu.exit": "Exit",
   "panel.keyboard.hint": "j/k move · Enter play · / filter · Esc close",
 
   "program.current": "Current",
