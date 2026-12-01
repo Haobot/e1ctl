@@ -1,0 +1,76 @@
+// Command e1gui is the desktop front end for e1ctl.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 e1ctl contributors. See LICENSE and THIRD_PARTY_LICENSES.md.
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"e1ctl/internal/config"
+	egui "e1ctl/internal/gui"
+	"e1ctl/internal/gui/views"
+
+	gui "github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/backend"
+)
+
+func main() {
+	var connect, cfgPath string
+	flag.StringVar(&connect, "connect", "", "attach to this server URL instead of starting the embedded engine")
+	flag.StringVar(&cfgPath, "config", "", "config file (default from the OS config dir)")
+	flag.Parse()
+
+	cfg, err := loadConfig(cfgPath)
+	if err != nil {
+		fatal(err)
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	var eng *egui.Engine
+	if connect != "" {
+		eng, err = egui.StartRemote(ctx, connect, cfg.Server.AuthToken)
+	} else {
+		eng, err = egui.Start(ctx, cfg)
+	}
+	if err != nil {
+		fatal(err)
+	}
+	defer eng.Close()
+
+	a := egui.NewApp(eng.Client, eng, cfg)
+	w := gui.NewWindow(gui.WindowCfg{
+		State:  a,
+		Title:  "E1 Recorder",
+		Width:  1100,
+		Height: 720,
+		OnInit: func(w *gui.Window) {
+			a.Window = w
+			w.SetView(views.Root)
+		},
+	})
+	go func() {
+		<-ctx.Done()
+		w.Close()
+	}()
+	backend.Run(w)
+}
+
+func loadConfig(path string) (config.Config, error) {
+	if path != "" {
+		return config.LoadFrom(path)
+	}
+	return config.Load()
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "e1gui:", err)
+	os.Exit(1)
+}
