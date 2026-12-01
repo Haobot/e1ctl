@@ -35,6 +35,15 @@
   "prefs.light": "浅色",
   "prefs.dark": "深色",
   "advanced.title": "高级",
+  "advanced.mode": "引擎",
+  "advanced.api": "API",
+  "advanced.openApi": "打开 API",
+  "advanced.attached": "已连接",
+  "advanced.embedded": "内置",
+  "tray.show": "显示窗口",
+  "tray.sync": "立即同步",
+  "tray.folder": "打开录音文件夹",
+  "tray.quit": "退出",
   "lang.zh": "中文",
   "lang.en": "English"
 }

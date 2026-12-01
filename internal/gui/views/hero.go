@@ -72,6 +72,11 @@ func heroView(w *gui.Window) gui.View {
 			Label:   "⚙",
 			OnClick: func(gui.EventCtx) { Prefs(w) },
 		}),
+		gui.Button(gui.ButtonCfg{
+			ID:      "advanced-button",
+			Label:   egui.T(a.Lang, "advanced.title"),
+			OnClick: func(gui.EventCtx) { Advanced(w) },
+		}),
 	)
 	return gui.Column(gui.ContainerCfg{Content: children})
 }

@@ -35,6 +35,15 @@
   "prefs.light": "Light",
   "prefs.dark": "Dark",
   "advanced.title": "Advanced",
+  "advanced.mode": "Engine",
+  "advanced.api": "API",
+  "advanced.openApi": "Open API",
+  "advanced.attached": "attached",
+  "advanced.embedded": "embedded",
+  "tray.show": "Show window",
+  "tray.sync": "Sync now",
+  "tray.folder": "Open audio folder",
+  "tray.quit": "Quit",
   "lang.zh": "中文",
   "lang.en": "English"
 }

@@ -40,6 +40,10 @@ type App struct {
 	Theme string
 	Tray  bool
 
+	GUIApp       *gui.App
+	TrayHandle   *gui.SystemTrayHandle
+	ShowAdvanced bool
+
 	ProgressDone  int
 	ProgressTotal int
 	ProgressFile  string
@@ -72,6 +76,9 @@ func (a *App) saveSettings() {
 	}
 	_ = SaveSettings(a.Window, Settings{Lang: a.Lang, Theme: a.Theme, Tray: a.Tray, Filter: a.Filter})
 }
+
+// APIURL is the embedded server's address.
+func (a *App) APIURL() string { return "http://" + a.cfg.Server.Addr }
 
 // Queue runs fn on the UI goroutine.
 func (a *App) Queue(fn func(*gui.Window)) {

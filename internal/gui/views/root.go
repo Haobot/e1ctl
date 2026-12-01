@@ -21,6 +21,7 @@ func Root(w *gui.Window) gui.View {
 		Content: []gui.View{
 			heroView(w),
 			libraryView(w),
+			advancedView(w),
 		},
 	})
 }

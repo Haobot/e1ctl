@@ -45,17 +45,25 @@ func main() {
 	}
 	defer eng.Close()
 
+	gapp := gui.NewApp()
+	gapp.ExitMode = gui.ExitOnTrayRemoved
+
 	a := egui.NewApp(eng.Client, eng, cfg)
+	a.GUIApp = gapp
 	w := gui.NewWindow(gui.WindowCfg{
-		State:  a,
-		Title:  "E1 Recorder",
-		Width:  1100,
-		Height: 720,
+		State:          a,
+		Title:          "E1 Recorder",
+		Width:          1100,
+		Height:         720,
+		OnCloseRequest: a.OnCloseRequest,
 		OnInit: func(w *gui.Window) {
 			a.Window = w
 			w.SetView(views.Root)
 			if s, err := egui.LoadSettings(w); err == nil {
 				a.Lang, a.Theme, a.Tray, a.Filter = s.Lang, s.Theme, s.Tray, s.Filter
+			}
+			if err := egui.SetupTray(a); err != nil {
+				fmt.Fprintln(os.Stderr, "e1gui: tray:", err)
 			}
 			go a.Refresh(ctx)
 			go func() {
@@ -73,9 +81,9 @@ func main() {
 	})
 	go func() {
 		<-ctx.Done()
-		w.Close()
+		a.Quit()
 	}()
-	backend.Run(w)
+	backend.RunApp(gapp, w)
 }
 
 func loadConfig(path string) (config.Config, error) {
