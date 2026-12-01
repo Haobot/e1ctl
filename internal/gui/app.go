@@ -36,6 +36,10 @@ type App struct {
 	Filter  string
 	Query   string
 
+	ProgressDone  int
+	ProgressTotal int
+	ProgressFile  string
+
 	Setup     []SetupStep
 	ShowSetup bool
 	Detecting bool
@@ -77,7 +81,7 @@ func (a *App) Refresh(ctx context.Context) {
 	})
 }
 
-// Sync starts a sync in the background.
+// Sync starts a sync in the background and streams its progress.
 func (a *App) Sync(ctx context.Context) {
 	if a.Syncing {
 		return
@@ -85,9 +89,41 @@ func (a *App) Sync(ctx context.Context) {
 	a.Queue(func(*gui.Window) { a.Syncing = true })
 	go func() {
 		_, _ = a.C.Post(ctx, "/v1/sync", map[string]any{"dry_run": false})
+		_ = ReadEvents(ctx, a.C, a.onEvent)
 		a.Queue(func(*gui.Window) { a.Syncing = false })
 		a.Refresh(ctx)
 	}()
+}
+
+// onEvent applies one SSE event on the UI goroutine and fires notifications.
+func (a *App) onEvent(e Event) {
+	a.Queue(func(*gui.Window) {
+		switch e.Kind {
+		case "copying":
+			a.ProgressFile, _ = e.Fields["file"].(string)
+			a.ProgressDone = intField(e.Fields["done"])
+			a.ProgressTotal = intField(e.Fields["total"])
+		case "done", "failed":
+			a.ProgressDone, a.ProgressTotal, a.ProgressFile = 0, 0, ""
+		}
+	})
+	switch e.Kind {
+	case "done":
+		a.notify("同步完成", "录音已更新")
+	case "failed":
+		a.notify("同步失败", "请查看日志")
+	}
+}
+
+func intField(v any) int {
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	default:
+		return 0
+	}
 }
 
 // RunDetect re-runs the prerequisite detectors in the background.

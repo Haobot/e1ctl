@@ -45,6 +45,13 @@ func heroView(w *gui.Window) gui.View {
 		gui.Text(gui.TextCfg{Text: status}),
 		gui.Text(gui.TextCfg{Text: "上次同步 " + lastSync}),
 	}
+	if a.Syncing {
+		progress := "同步中…"
+		if a.ProgressTotal > 0 {
+			progress = fmt.Sprintf("同步中 %s · %d/%d", a.ProgressFile, a.ProgressDone, a.ProgressTotal)
+		}
+		children = append(children, gui.Text(gui.TextCfg{Text: progress}))
+	}
 	if len(pens) > 1 {
 		children = append(children, gui.Select(gui.SelectCfg{
 			ID:       "pen-select",
