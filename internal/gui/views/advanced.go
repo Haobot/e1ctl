@@ -18,12 +18,23 @@ func Advanced(w *gui.Window) {
 	a.Queue(func(*gui.Window) { a.ShowAdvanced = !a.ShowAdvanced })
 }
 
+// advancedLabelWidth keeps every value in the Advanced card at one x, so the
+// rows read as a table rather than as label/value pairs drifting apart.
+const advancedLabelWidth = 96
+
 // kv is one label/value line in the Advanced card.
 func kv(lang, key, value string) gui.View {
 	return gui.Row(gui.ContainerCfg{
 		Spacing: gui.SpacingSmall,
 		Content: []gui.View{
-			caption(egui.T(lang, key)),
+			gui.Row(gui.ContainerCfg{
+				Sizing: gui.FixedFit,
+				Width:  advancedLabelWidth,
+				Clip:   true,
+				Content: []gui.View{
+					caption(egui.T(lang, key)),
+				},
+			}),
 			gui.Text(gui.TextCfg{Text: value, TextStyle: gui.CurrentTheme().TextStyleBody}),
 		},
 	})
@@ -56,7 +67,7 @@ func advancedView(w *gui.Window) gui.View {
 	}
 	token := a.APIToken()
 	if token == "" {
-		token = "(none)"
+		token = egui.T(a.Lang, "advanced.token.none")
 	}
 	content = append(content,
 		kv(a.Lang, "advanced.mode", mode),

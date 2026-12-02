@@ -27,6 +27,26 @@ func TestBadgeVariant(t *testing.T) {
 	}
 }
 
+func TestCoverColorFollowsTheme(t *testing.T) {
+	theme := gui.CurrentTheme()
+	for state, want := range map[string]gui.Color{
+		"copied":    theme.ColorSuccessSubtle,
+		"failed":    theme.ColorErrorSubtle,
+		"too-short": theme.ColorWarningSubtle,
+	} {
+		want.A = 255 // the swatch is opaque; the hue is the theme's
+		if got := coverColor(state); got != want {
+			t.Errorf("coverColor(%q) = %v, want the theme colour %v", state, got, want)
+		}
+	}
+	if got := coverColor("on-pen"); got != theme.ColorSelect {
+		t.Errorf("coverColor(on-pen) = %v, want the theme select colour %v", got, theme.ColorSelect)
+	}
+	if got := coverColor("something-new"); got != theme.ColorInterior {
+		t.Errorf("coverColor(unknown) = %v, want the theme interior colour %v", got, theme.ColorInterior)
+	}
+}
+
 func TestCoverColorDistinctAndSafe(t *testing.T) {
 	seen := map[gui.Color]bool{}
 	for _, s := range []string{"copied", "failed", "on-pen", "too-short", "recording", "novel"} {

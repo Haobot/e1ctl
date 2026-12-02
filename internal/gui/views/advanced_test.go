@@ -22,4 +22,7 @@ func TestAdvancedShowsDeviceAndEngine(t *testing.T) {
 	if !hasID(l, "open-api") {
 		t.Error("advanced missing the open-API button")
 	}
+	if !hasText(l, "未设置") {
+		t.Error("an empty token should read as the localized placeholder, not \"(none)\"")
+	}
 }

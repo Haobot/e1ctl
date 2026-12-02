@@ -75,6 +75,7 @@
   "advanced.attached": "已连接",
   "advanced.embedded": "内置",
   "advanced.token": "令牌",
+  "advanced.token.none": "未设置",
   "advanced.programs": "程序",
   "advanced.log": "日志",
   "tray.show": "显示窗口",

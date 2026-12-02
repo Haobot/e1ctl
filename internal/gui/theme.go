@@ -16,22 +16,6 @@ func NormalizeTheme(pref string) string {
 	}
 }
 
-// ThemeFor returns the concrete theme a preference resolves to, given the
-// system appearance. "system" follows the OS; the other two pin a theme.
-func ThemeFor(pref string, systemDark bool) gui.Theme {
-	switch NormalizeTheme(pref) {
-	case "light":
-		return gui.ThemeLight
-	case "dark":
-		return gui.ThemeDark
-	default:
-		if systemDark {
-			return gui.ThemeDark
-		}
-		return gui.ThemeLight
-	}
-}
-
 // ApplyTheme installs the preference on a window: "system" follows the OS
 // appearance and re-pins on every change, "light" and "dark" pin a theme and
 // stop following. Call it on the UI goroutine.

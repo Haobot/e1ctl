@@ -60,6 +60,44 @@ func hasID(l *gui.Layout, id string) bool {
 	return found
 }
 
+// hasPrefix reports whether any shape paints text starting with s.
+func hasPrefix(l *gui.Layout, s string) bool {
+	var found bool
+	walk(l, func(sh *gui.Shape) {
+		if sh.TC != nil && strings.HasPrefix(sh.TC.Text, s) {
+			found = true
+		}
+	})
+	return found
+}
+
+// childWidths returns the width of the shape carrying id and the widths of
+// its direct children.
+func childWidths(l *gui.Layout, id string) (float32, []float32) {
+	var parent float32
+	var kids []float32
+	var rec func(x *gui.Layout)
+	rec = func(x *gui.Layout) {
+		if x == nil || parent != 0 {
+			return
+		}
+		if x.Shape != nil && x.Shape.ID == id {
+			parent = x.Shape.Width
+			for i := range x.Children {
+				if x.Children[i].Shape != nil {
+					kids = append(kids, x.Children[i].Shape.Width)
+				}
+			}
+			return
+		}
+		for i := range x.Children {
+			rec(&x.Children[i])
+		}
+	}
+	rec(l)
+	return parent, kids
+}
+
 func intPtr(v int) *int       { return &v }
 func int64Ptr(v int64) *int64 { return &v }
 

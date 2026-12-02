@@ -50,6 +50,7 @@ func libraryView(w *gui.Window) gui.View {
 				gui.Column(gui.ContainerCfg{Sizing: gui.FillFill}),
 				gui.Input(gui.InputCfg{
 					ID:            "search",
+					Text:          a.Query,
 					Placeholder:   egui.T(a.Lang, "search"),
 					MinWidth:      160,
 					OnTextChanged: func(s string, _ gui.EventCtx) { a.SetQuery(s) },
