@@ -20,8 +20,9 @@ func Prefs(w *gui.Window) {
 		DialogType: gui.DialogCustom,
 		Title:      egui.T(a.Lang, "prefs.title"),
 		CustomView: func(w *gui.Window) gui.View {
-			return gui.Column(gui.ContainerCfg{Content: []gui.View{
-				gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "prefs.lang")}),
+			card := cardCfg()
+			card.Content = []gui.View{
+				caption(egui.T(a.Lang, "prefs.lang")),
 				gui.Select(gui.SelectCfg{
 					ID:       "prefs-lang",
 					Items:    langs,
@@ -32,7 +33,7 @@ func Prefs(w *gui.Window) {
 						}
 					},
 				}),
-				gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "prefs.theme")}),
+				caption(egui.T(a.Lang, "prefs.theme")),
 				gui.Select(gui.SelectCfg{
 					ID:       "prefs-theme",
 					Items:    themes,
@@ -43,7 +44,7 @@ func Prefs(w *gui.Window) {
 						}
 					},
 				}),
-				gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "prefs.tray")}),
+				caption(egui.T(a.Lang, "prefs.tray")),
 				gui.Select(gui.SelectCfg{
 					ID:       "prefs-tray",
 					Items:    trays,
@@ -57,9 +58,11 @@ func Prefs(w *gui.Window) {
 				gui.Button(gui.ButtonCfg{
 					ID:      "prefs-close",
 					Label:   egui.T(a.Lang, "prefs.close"),
+					Variant: gui.ButtonGhost,
 					OnClick: func(gui.EventCtx) { w.DialogDismiss() },
 				}),
-			}})
+			}
+			return gui.Column(card)
 		},
 	})
 }
