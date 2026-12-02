@@ -4,6 +4,7 @@
 package views
 
 import (
+	"fmt"
 	"strings"
 
 	egui "e1ctl/internal/gui"
@@ -17,23 +18,37 @@ func Advanced(w *gui.Window) {
 	a.Queue(func(*gui.Window) { a.ShowAdvanced = !a.ShowAdvanced })
 }
 
+// kv is one label/value line in the Advanced card.
+func kv(lang, key, value string) gui.View {
+	return gui.Row(gui.ContainerCfg{
+		Spacing: gui.SpacingSmall,
+		Content: []gui.View{
+			caption(egui.T(lang, key)),
+			gui.Text(gui.TextCfg{Text: value, TextStyle: gui.CurrentTheme().TextStyleBody}),
+		},
+	})
+}
+
 // advancedView shows device details, programs, engine status and the log.
 func advancedView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
-	children := []gui.View{
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.title"), TextStyle: gui.CurrentTheme().TextStyleDisplay}),
+	theme := gui.CurrentTheme()
+
+	content := []gui.View{
+		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.title"), TextStyle: theme.TextStyleTitleSmall}),
 	}
 	if a.Device != nil {
-		children = append(children,
-			gui.Text(gui.TextCfg{Text: a.Device.SN + " · " + a.Device.Model}),
-			gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "device.firmware") + " " + a.Device.Firmware + " · " + egui.T(a.Lang, "device.ssid") + " " + a.Device.SSID}),
+		content = append(content,
+			kv(a.Lang, "device.serial", a.Device.SN),
+			kv(a.Lang, "device.model", a.Device.Model),
+			kv(a.Lang, "device.firmware", a.Device.Firmware),
+			kv(a.Lang, "device.ssid", a.Device.SSID),
 		)
 	}
 	if a.Programs != nil {
-		children = append(children, gui.Text(gui.TextCfg{
-			Text: egui.T(a.Lang, "advanced.programs") + ": clock=" + string(a.Programs.Clock) +
-				" uploader=" + string(a.Programs.Uploader) + " hook=" + string(a.Programs.Hook),
-		}))
+		content = append(content, kv(a.Lang, "advanced.programs", fmt.Sprintf(
+			"clock=%s uploader=%s hook=%s",
+			a.Programs.Clock, a.Programs.Uploader, a.Programs.Hook)))
 	}
 	mode := egui.T(a.Lang, "advanced.attached")
 	if a.Engine != nil && a.Engine.Embedded() {
@@ -43,18 +58,25 @@ func advancedView(w *gui.Window) gui.View {
 	if token == "" {
 		token = "(none)"
 	}
-	children = append(children,
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.mode") + ": " + mode}),
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.api") + ": " + a.APIURL()}),
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.token") + ": " + token}),
+	content = append(content,
+		kv(a.Lang, "advanced.mode", mode),
+		kv(a.Lang, "advanced.api", a.APIURL()),
+		kv(a.Lang, "advanced.token", token),
 		gui.Button(gui.ButtonCfg{
 			ID:      "open-api",
 			Label:   egui.T(a.Lang, "advanced.openApi"),
+			Variant: gui.ButtonGhost,
 			OnClick: func(gui.EventCtx) { _ = egui.OpenPath(a.APIURL()) },
 		}),
 	)
 	if logs := a.Logs(); len(logs) > 0 {
-		children = append(children, gui.Text(gui.TextCfg{Text: strings.Join(logs, "\n")}))
+		content = append(content,
+			gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "advanced.log"), TextStyle: theme.TextStyleTitleSmall}),
+			gui.Text(gui.TextCfg{Text: strings.Join(logs, "\n"), TextStyle: theme.TextStyleCode}),
+		)
 	}
-	return gui.Column(gui.ContainerCfg{Content: children})
+
+	card := cardCfg()
+	card.Content = content
+	return gui.Column(card)
 }

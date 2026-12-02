@@ -14,12 +14,21 @@ import (
 // otherwise the hero, the library and (optionally) Advanced.
 func Root(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
+	t := gui.CurrentTheme()
+
+	content := make([]gui.View, 0, 3)
 	if a != nil && a.ShowSetup {
-		return setupView(w)
+		content = append(content, setupView(w))
+	} else {
+		content = append(content, heroView(w), libraryView(w))
+		if a != nil && a.ShowAdvanced {
+			content = append(content, advancedView(w))
+		}
 	}
-	content := []gui.View{heroView(w), libraryView(w)}
-	if a != nil && a.ShowAdvanced {
-		content = append(content, advancedView(w))
-	}
-	return gui.Column(gui.ContainerCfg{Content: content})
+	return gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Padding: t.PaddingLarge,
+		Spacing: gui.SpacingMedium,
+		Content: content,
+	})
 }

@@ -11,19 +11,6 @@ import (
 	gui "github.com/go-gui-org/go-gui/gui"
 )
 
-func stateColor(state string) gui.Color {
-	switch state {
-	case "copied":
-		return gui.Color{R: 20, G: 163, B: 74, A: 255}
-	case "failed":
-		return gui.Color{R: 220, G: 38, B: 38, A: 255}
-	case "on-pen":
-		return gui.Color{R: 37, G: 99, B: 235, A: 255}
-	default:
-		return gui.Color{R: 150, G: 150, B: 150, A: 255}
-	}
-}
-
 func stateLabel(lang, state string) string {
 	switch state {
 	case "copied":
@@ -55,12 +42,16 @@ func dayHeader(lang, day string) string {
 	return t.Format("2006年1月2日")
 }
 
-// rowView renders one recording row.
+// rowView renders one recording as a card: cover, title, meta, state badge and
+// the row's actions.
 func rowView(w *gui.Window, r egui.Row) gui.View {
 	a := gui.State[egui.App](w)
+	theme := gui.CurrentTheme()
+
 	actions := []gui.View{
 		gui.Button(gui.ButtonCfg{
 			Label:    egui.T(a.Lang, "open"),
+			Variant:  gui.ButtonGhost,
 			Disabled: r.LocalPath == "",
 			OnClick:  func(gui.EventCtx) { a.Open(r.ID) },
 		}),
@@ -68,29 +59,50 @@ func rowView(w *gui.Window, r egui.Row) gui.View {
 	if r.LocalPath == "" {
 		actions = append(actions, gui.Button(gui.ButtonCfg{
 			Label:    egui.T(a.Lang, "copy"),
+			Variant:  gui.ButtonGhost,
 			Disabled: !a.HasPen(),
 			OnClick:  func(gui.EventCtx) { a.Copy(r.ID) },
 		}))
 	}
 	actions = append(actions, gui.Button(gui.ButtonCfg{
 		Label:    egui.T(a.Lang, "reveal"),
+		Variant:  gui.ButtonGhost,
 		Disabled: r.LocalPath == "",
 		OnClick:  func(gui.EventCtx) { a.Reveal(r.ID) },
 	}))
 
-	return gui.Row(gui.ContainerCfg{Content: []gui.View{
-		gui.Rectangle(gui.RectangleCfg{
-			ID: "cover-" + r.ID, Width: 36, Height: 36, Radius: 5,
-			Color: gui.Color{R: 96, G: 165, B: 250, A: 255}, Sizing: gui.FixedFixed,
+	card := cardCfg()
+	card.Content = []gui.View{
+		gui.Row(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Spacing: gui.SpacingSmall,
+			Content: []gui.View{
+				gui.Rectangle(gui.RectangleCfg{
+					ID:     "cover-" + r.ID,
+					Width:  36,
+					Height: 36,
+					Radius: theme.RadiusSmall,
+					Color:  coverColor(r.State),
+					Sizing: gui.FixedFixed,
+				}),
+				gui.Column(gui.ContainerCfg{
+					Sizing:  gui.FillFill,
+					Spacing: gui.SpacingSmall,
+					Clip:    true,
+					Content: []gui.View{
+						gui.Text(gui.TextCfg{
+							Text:      r.Title,
+							TextStyle: theme.TextStyleBody,
+							Sizing:    gui.FillFit,
+							Mode:      gui.TextModeSingleLine,
+						}),
+						caption(egui.MetaLine(a.Lang, r.Created, r.DurationSec)),
+					},
+				}),
+				stateBadge(a.Lang, r.State),
+				gui.Row(gui.ContainerCfg{Spacing: gui.SpacingSmall, Content: actions}),
+			},
 		}),
-		gui.Column(gui.ContainerCfg{Content: []gui.View{
-			gui.Text(gui.TextCfg{Text: r.Title}),
-			gui.Text(gui.TextCfg{Text: egui.MetaLine(a.Lang, r.Created, r.DurationSec) + " · " + stateLabel(a.Lang, r.State)}),
-			gui.Row(gui.ContainerCfg{Content: actions}),
-		}}),
-		gui.Rectangle(gui.RectangleCfg{
-			ID: "state-" + r.ID, Width: 8, Height: 8,
-			Color: stateColor(r.State), Sizing: gui.FixedFixed,
-		}),
-	}})
+	}
+	return gui.Column(card)
 }
