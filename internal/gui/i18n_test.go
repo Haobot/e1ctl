@@ -19,3 +19,16 @@ func TestT(t *testing.T) {
 		t.Errorf("unknown lang fallback = %q", got)
 	}
 }
+
+func TestCatalogsHaveSameKeys(t *testing.T) {
+	for key := range catalogs["en"] {
+		if _, ok := catalogs["zh-CN"][key]; !ok {
+			t.Errorf("zh-CN missing key %q", key)
+		}
+	}
+	for key := range catalogs["zh-CN"] {
+		if _, ok := catalogs["en"][key]; !ok {
+			t.Errorf("en missing key %q", key)
+		}
+	}
+}
