@@ -42,6 +42,30 @@ func TestLibraryRowCard(t *testing.T) {
 	}
 }
 
+func TestLibraryEmptyVersusNoMatch(t *testing.T) {
+	a := newTestApp()
+	a.Loaded = true
+	a.Entries = []egui.Entry{{
+		ID: "e1:sn:a.wav", Title: "会议记录", State: "copied",
+		Created: time.Now(), DurationSec: 10,
+	}}
+	a.Filter = "on-pen"
+	l := renderRoot(t, a)
+	if !hasText(l, "没有匹配的录音") {
+		t.Error("expected the no-match state when a filter matches nothing")
+	}
+	if hasText(l, "还没有录音") {
+		t.Error("showed the no-recordings state although recordings exist")
+	}
+
+	a.Filter = "all"
+	a.Entries = nil
+	l = renderRoot(t, a)
+	if !hasText(l, "还没有录音") {
+		t.Error("expected the no-recordings state when the library is truly empty")
+	}
+}
+
 func TestLibraryLongTitleTruncates(t *testing.T) {
 	a := newTestApp()
 	a.Loaded = true

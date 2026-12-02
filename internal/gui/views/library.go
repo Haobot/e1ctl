@@ -61,8 +61,10 @@ func libraryView(w *gui.Window) gui.View {
 	switch {
 	case !a.Loaded:
 		content = append(content, caption(egui.T(a.Lang, "loading")))
-	case len(rows) == 0:
+	case len(a.Entries) == 0:
 		content = append(content, emptyView(a.Lang))
+	case len(rows) == 0:
+		content = append(content, noMatchView(a.Lang))
 	default:
 		content = append(content, listView(w, a.Lang, rows))
 	}
@@ -84,6 +86,21 @@ func emptyView(lang string) gui.View {
 		Content: []gui.View{
 			gui.Text(gui.TextCfg{Text: egui.T(lang, "empty.title"), TextStyle: gui.CurrentTheme().TextStyleTitleSmall}),
 			caption(egui.T(lang, "empty.body")),
+		},
+	})
+}
+
+// noMatchView is the library's no-results state: the library has recordings,
+// but the current filter or search matches none of them.
+func noMatchView(lang string) gui.View {
+	return gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Spacing: gui.SpacingSmall,
+		HAlign:  gui.HAlignCenter,
+		VAlign:  gui.VAlignMiddle,
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{Text: egui.T(lang, "empty.noMatch"), TextStyle: gui.CurrentTheme().TextStyleTitleSmall}),
+			caption(egui.T(lang, "empty.noMatch.body")),
 		},
 	})
 }

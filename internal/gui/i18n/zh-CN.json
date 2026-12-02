@@ -44,6 +44,8 @@
   "loading": "正在读取…",
   "empty.title": "还没有录音",
   "empty.body": "连接录音笔并同步后，录音会出现在这里。",
+  "empty.noMatch": "没有匹配的录音",
+  "empty.noMatch.body": "换个筛选条件或搜索词试试。",
   "duration.sec0": "0秒",
   "duration.sec": "%d秒",
   "duration.min": "%d分%02d秒",

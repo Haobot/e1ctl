@@ -44,6 +44,8 @@
   "loading": "Reading…",
   "empty.title": "No recordings yet",
   "empty.body": "Connect the recorder and sync; recordings appear here.",
+  "empty.noMatch": "No matching recordings",
+  "empty.noMatch.body": "Try a different filter or search.",
   "duration.sec0": "0s",
   "duration.sec": "%ds",
   "duration.min": "%dm %02ds",
