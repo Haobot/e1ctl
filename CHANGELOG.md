@@ -12,6 +12,8 @@ publishes the GitHub release.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - `e1gui`, a cross-platform desktop front end for Linux and Windows: a
