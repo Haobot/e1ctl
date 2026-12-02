@@ -38,22 +38,29 @@ func badgeVariant(state string) gui.BadgeVariant {
 	}
 }
 
-// coverColor is the recording row's cover swatch. It is intentionally
-// theme-independent — a hue is a fact about the recording, not about the
-// theme — and always opaque so a row never renders as a hole.
+// coverColor is the recording row's cover swatch, taken from the theme: the
+// semantic hue for a known state, the theme's interior surface for an
+// unknown one. The subtle fills are translucent by design, so they are made
+// opaque — a swatch is a solid block, not a wash.
 func coverColor(state string) gui.Color {
+	theme := gui.CurrentTheme()
 	switch state {
 	case "copied":
-		return gui.Color{R: 22, G: 163, B: 74, A: 255}
+		return opaque(theme.ColorSuccessSubtle)
 	case "failed":
-		return gui.Color{R: 220, G: 38, B: 38, A: 255}
+		return opaque(theme.ColorErrorSubtle)
 	case "on-pen":
-		return gui.Color{R: 37, G: 99, B: 235, A: 255}
+		return theme.ColorSelect
 	case "too-short":
-		return gui.Color{R: 217, G: 119, B: 6, A: 255}
+		return opaque(theme.ColorWarningSubtle)
 	default:
-		return gui.Color{R: 100, G: 116, B: 139, A: 255}
+		return theme.ColorInterior
 	}
+}
+
+func opaque(c gui.Color) gui.Color {
+	c.A = 255
+	return c
 }
 
 // stateBadge renders a recording state as a badge.
