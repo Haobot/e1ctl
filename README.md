@@ -1,5 +1,7 @@
 # e1ctl
 
+> Other languages: [中文](README.zh-CN.md)
+
 A single Go program that controls a **Sogou E1** recorder over **USB (adb)**.
 It runs as a CLI for a human on a headless box, as a local HTTP server so Home
 Assistant, a sync daemon or a web UI can drive the same operations, and as a
