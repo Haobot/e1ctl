@@ -11,6 +11,7 @@ import (
 	egui "e1ctl/internal/gui"
 
 	gui "github.com/go-gui-org/go-gui/gui"
+	"github.com/go-gui-org/go-gui/gui/appinfo"
 )
 
 func TestLibraryLoadingThenEmpty(t *testing.T) {
@@ -80,6 +81,46 @@ func TestLibraryLongTitleTruncates(t *testing.T) {
 	}
 	if got > 800 {
 		t.Errorf("the title's clip box is %.0f wide, wider than the window", got)
+	}
+	listW, kids := childWidths(l, "library-list")
+	if listW == 0 {
+		t.Fatal("the library list did not render")
+	}
+	for i, w := range kids {
+		if w > listW {
+			t.Errorf("row %d is %.0f wide, wider than the %.0f-wide list", i, w, listW)
+		}
+	}
+}
+
+// TestFilterAndSearchWiring drives the real controls and asserts the state
+// they are wired to, so a broken callback cannot leave filtering dead.
+func TestFilterAndSearchWiring(t *testing.T) {
+	a := newTestApp()
+	a.Loaded = true
+	a.Entries = []egui.Entry{{
+		ID: "e1:sn:a.wav", Title: "会议记录", State: "copied",
+		Created: time.Now(), DurationSec: 10,
+	}}
+	w := gui.NewTestWindow(t, gui.WindowCfg{State: a, AppInfo: appinfo.Info{ID: "e1gui-test"}})
+	a.Window = w
+	w.TestRender(Root)
+
+	if err := w.TestClick("filter:opt:1"); err != nil {
+		t.Fatalf("click the 已复制 segment: %v", err)
+	}
+	w.TestStep(0)
+	if a.Filter != "copied" {
+		t.Errorf("Filter = %q after clicking 已复制", a.Filter)
+	}
+
+	if err := w.TestClick("search"); err != nil {
+		t.Fatalf("click the search field: %v", err)
+	}
+	w.TestType("search", "会议")
+	w.TestStep(0)
+	if a.Query != "会议" {
+		t.Errorf("Query = %q after typing 会议", a.Query)
 	}
 }
 

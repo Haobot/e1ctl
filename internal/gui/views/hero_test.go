@@ -33,7 +33,7 @@ func TestHeroWithoutBattery(t *testing.T) {
 	if hasText(l, "%!d(<nil>)") || strings.Contains(texts(l), "%!d") {
 		t.Errorf("hero printed a nil battery: %q", texts(l))
 	}
-	if hasText(l, "🔋") {
+	if hasPrefix(l, "🔋") {
 		t.Error("hero showed a battery badge with no reading")
 	}
 }
