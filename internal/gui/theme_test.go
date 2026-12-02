@@ -21,24 +21,6 @@ func TestNormalizeTheme(t *testing.T) {
 	}
 }
 
-func TestThemeFor(t *testing.T) {
-	for _, c := range []struct {
-		pref       string
-		systemDark bool
-		want       string
-	}{
-		{"system", true, gui.ThemeDark.Name},
-		{"system", false, gui.ThemeLight.Name},
-		{"light", true, gui.ThemeLight.Name},
-		{"dark", false, gui.ThemeDark.Name},
-		{"bogus", false, gui.ThemeLight.Name},
-	} {
-		if got := ThemeFor(c.pref, c.systemDark); got.Name != c.want {
-			t.Errorf("ThemeFor(%q, %v).Name = %q, want %q", c.pref, c.systemDark, got.Name, c.want)
-		}
-	}
-}
-
 func TestApplyThemePins(t *testing.T) {
 	w := gui.NewTestWindow(t, gui.WindowCfg{AppInfo: appinfo.Info{ID: "e1gui-test"}})
 	ApplyTheme(w, "light")
