@@ -10,17 +10,17 @@ func TestAcquire(t *testing.T) {
 	instanceID = "e1gui-test-" + t.Name()
 	t.Cleanup(func() { instanceID = orig })
 
-	release, second, err := Acquire()
+	inst, second, err := Acquire()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if second {
 		t.Fatal("first acquire should be primary")
 	}
-	if release == nil {
-		t.Fatal("first acquire should return a release func")
+	if inst == nil || inst.release == nil {
+		t.Fatal("first acquire should return an instance with a release func")
 	}
-	defer release()
+	defer inst.Release()
 
 	_, second, err = Acquire()
 	if err != nil {

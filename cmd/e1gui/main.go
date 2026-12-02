@@ -28,7 +28,7 @@ var appinfoTOML []byte
 var version = "dev"
 
 func main() {
-	release, second, err := egui.Acquire()
+	inst, second, err := egui.Acquire()
 	if err != nil {
 		fatal(err)
 	}
@@ -36,7 +36,7 @@ func main() {
 		fmt.Println("e1gui is already running")
 		return
 	}
-	defer release()
+	defer inst.Release()
 
 	var connect, cfgPath string
 	var showVersion bool
@@ -73,6 +73,10 @@ func main() {
 
 	a := egui.NewApp(eng.Client, eng, cfg)
 	a.GUIApp = gapp
+	gapp.OnOpen = func(*gui.App, gui.OpenEvent) {
+		a.Queue(func(w *gui.Window) { w.Show() })
+	}
+	inst.Attach(gapp)
 	w := gui.NewWindow(gui.WindowCfg{
 		State:          a,
 		AppInfo:        appinfo.MustParse(appinfoTOML),
@@ -80,6 +84,21 @@ func main() {
 		Width:          1100,
 		Height:         720,
 		OnCloseRequest: a.OnCloseRequest,
+		OnEvent: func(e *gui.Event, w *gui.Window) {
+			if e.Type != gui.EventKeyDown || e.KeyRepeat {
+				return
+			}
+			switch e.TypedKey {
+			case gui.KeyS:
+				a.Sync(w.Ctx())
+			case gui.KeyA:
+				views.Advanced(w)
+			case gui.KeyF, gui.KeySlash:
+				w.SetFocus("search")
+			case gui.KeyEscape:
+				w.DialogDismiss()
+			}
+		},
 		OnInit: func(w *gui.Window) {
 			a.Window = w
 			w.SetView(views.Root)

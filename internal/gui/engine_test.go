@@ -68,3 +68,27 @@ func TestStartEmbeddedWhenNoServer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStartFallsBackWhenPortTaken(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	cfg := config.Default()
+	cfg.StorePath = filepath.Join(t.TempDir(), "e1.db")
+	cfg.Server.Addr = ln.Addr().String()
+
+	e, err := Start(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if e.BaseURL() == "http://"+cfg.Server.Addr {
+		t.Fatalf("expected a fallback port, got %s", e.BaseURL())
+	}
+	if err := e.Client.Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

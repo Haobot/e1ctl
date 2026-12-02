@@ -6,6 +6,7 @@ package gui
 import (
 	"context"
 	"log"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,24 @@ func (l *logStore) snapshot() []string {
 	return append([]string(nil), l.lines...)
 }
 
+// listenAddr returns cfg.Server.Addr when it is free, else a free loopback
+// port. It closes the probe listener, so a race is possible but unlikely.
+func listenAddr(cfg config.Config) string {
+	ln, err := net.Listen("tcp", cfg.Server.Addr)
+	if err == nil {
+		addr := ln.Addr().String()
+		_ = ln.Close()
+		return addr
+	}
+	ln, err = net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return cfg.Server.Addr
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	return addr
+}
+
 // Engine is the GUI's connection to e1ctl: either an already-running server it
 // attached to, or one embedded in this process.
 type Engine struct {
@@ -57,13 +76,21 @@ type Engine struct {
 func Start(ctx context.Context, cfg config.Config) (*Engine, error) {
 	base := "http://" + cfg.Server.Addr
 	c := NewClient(base, cfg.Server.AuthToken)
-	if err := c.Health(ctx); err == nil {
+	probeCtx, probeCancel := context.WithTimeout(ctx, 2*time.Second)
+	healthy := c.Health(probeCtx) == nil
+	probeCancel()
+	if healthy {
 		return &Engine{Client: c, base: base}, nil
 	}
 
 	a, err := app.New(cfg)
 	if err != nil {
 		return nil, err
+	}
+	addr := listenAddr(cfg)
+	if addr != cfg.Server.Addr {
+		base = "http://" + addr
+		c = NewClient(base, cfg.Server.AuthToken)
 	}
 	ls := &logStore{}
 	logger := log.New(ls, "", 0)
@@ -82,11 +109,14 @@ func Start(ctx context.Context, cfg config.Config) (*Engine, error) {
 
 	runCtx, cancel := context.WithCancel(ctx)
 	errCh := make(chan error, 1)
-	go func() { errCh <- srv.Run(runCtx, cfg.Server.Addr) }()
+	go func() { errCh <- srv.Run(runCtx, addr) }()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := c.Health(runCtx); err == nil {
+		hctx, hcancel := context.WithTimeout(runCtx, time.Second)
+		up := c.Health(hctx) == nil
+		hcancel()
+		if up {
 			e := &Engine{Client: c, base: base, app: a, server: srv, cancel: cancel, logs: ls}
 			if cfg.SyncOnStart {
 				go func() { _, _ = a.Worker.Run(runCtx, e1sync.ConfigOptions(cfg)) }()
