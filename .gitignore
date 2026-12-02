@@ -14,3 +14,6 @@ __pycache__/
 *.db-shm
 .superpowers/
 .worktrees/
+
+# The golden database is a committed test input, not runtime state.
+!testdata/golden/E1-DATA.db
