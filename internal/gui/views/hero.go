@@ -36,7 +36,7 @@ func storageLabel(lang string, free *int64) string {
 func heroView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
 
-	name := "搜狗E1"
+	name := egui.T(a.Lang, "device.fallback")
 	if a.Device != nil && a.Device.SN != "" {
 		name = a.Device.SN
 	}
@@ -67,11 +67,14 @@ func heroView(w *gui.Window) gui.View {
 		children = append(children, gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "noPen")}))
 	}
 	if a.Syncing {
-		progress := egui.T(a.Lang, "syncing")
+		percent := float32(0)
 		if a.ProgressTotal > 0 {
-			progress = fmt.Sprintf("%s %s · %d/%d", egui.T(a.Lang, "syncing"), a.ProgressFile, a.ProgressDone, a.ProgressTotal)
+			percent = float32(a.ProgressDone) / float32(a.ProgressTotal)
 		}
-		children = append(children, gui.Text(gui.TextCfg{Text: progress}))
+		children = append(children,
+			gui.ProgressBar(gui.ProgressBarCfg{ID: "sync-progress", Percent: percent, TextShow: true, Sizing: gui.FillFixed}),
+			gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "syncing")}),
+		)
 	}
 	if len(a.Pens) > 1 {
 		sel := a.Selected

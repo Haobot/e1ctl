@@ -6,6 +6,10 @@ package gui
 import "testing"
 
 func TestAcquire(t *testing.T) {
+	orig := instanceID
+	instanceID = "e1gui-test-" + t.Name()
+	t.Cleanup(func() { instanceID = orig })
+
 	release, second, err := Acquire()
 	if err != nil {
 		t.Fatal(err)

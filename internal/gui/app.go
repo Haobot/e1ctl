@@ -175,7 +175,7 @@ func (a *App) onEvent(e Event, done chan<- struct{}, lang string) {
 	})
 	switch e.Kind {
 	case "done":
-		a.notify(T(lang, "sync.done"), "录音已更新")
+		a.notify(T(lang, "sync.done"), T(lang, "sync.done.body"))
 		select {
 		case done <- struct{}{}:
 		default:
@@ -184,7 +184,7 @@ func (a *App) onEvent(e Event, done chan<- struct{}, lang string) {
 		if _, perFile := e.Fields["file"]; perFile {
 			return
 		}
-		a.notify(T(lang, "sync.failed"), "请查看日志")
+		a.notify(T(lang, "sync.failed"), T(lang, "sync.failed.body"))
 		select {
 		case done <- struct{}{}:
 		default:
@@ -295,12 +295,34 @@ func (a *App) Copy(id string) {
 func (a *App) SetLang(lang string) {
 	a.Lang = lang
 	a.saveSettings()
+	a.rebuildTray()
 }
 
 // SetTheme switches the theme preference and persists it.
 func (a *App) SetTheme(theme string) {
 	a.Theme = theme
 	a.saveSettings()
+}
+
+// SetTray enables or removes the tray icon and persists the preference.
+func (a *App) SetTray(on bool) {
+	a.Tray = on
+	a.saveSettings()
+	a.rebuildTray()
+}
+
+// rebuildTray removes and recreates the tray so a language change is reflected.
+func (a *App) rebuildTray() {
+	if a.GUIApp == nil || a.Window == nil {
+		return
+	}
+	if a.TrayHandle != nil {
+		a.GUIApp.RemoveSystemTray(a.TrayHandle)
+		a.TrayHandle = nil
+	}
+	if a.Tray {
+		_ = SetupTray(a)
+	}
 }
 
 func (a *App) saveSettings() {

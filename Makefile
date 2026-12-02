@@ -82,10 +82,12 @@ install-plugin:
 	./omarchy/install-plugin.sh
 
 # e1gui — the desktop front end. Both targets are CGO-free.
+GUI_LDFLAGS := -s -w -X main.version=$(shell git describe --tags --always 2>/dev/null || echo dev)
+
 gui:
-	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o e1gui ./cmd/e1gui
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS)" -o e1gui ./cmd/e1gui
 
 gui-windows:
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o e1gui.exe ./cmd/e1gui
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS) -H=windowsgui" -o e1gui.exe ./cmd/e1gui
 
 gui-package: gui gui-windows

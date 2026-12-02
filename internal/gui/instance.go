@@ -7,7 +7,8 @@ import (
 	"github.com/go-gui-org/go-gui/gui/instance"
 )
 
-const instanceID = "com.e1ctl.e1gui"
+// instanceID is a variable so tests can use a unique lock name.
+var instanceID = "e1gui"
 
 // Acquire takes the single-instance lock. second is true when another instance
 // already owns the app; release is nil in that case.

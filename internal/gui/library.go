@@ -28,11 +28,12 @@ type Entry struct {
 
 // Row is the presentation form of an Entry.
 type Row struct {
-	ID        string
-	Title     string
-	Meta      string
-	State     string
-	LocalPath string
+	ID          string
+	Title       string
+	State       string
+	LocalPath   string
+	Created     time.Time
+	DurationSec int
 }
 
 // FetchLibrary loads the local recordings. It needs no pen attached.
@@ -60,11 +61,12 @@ func FilterRows(entries []Entry, filter, query string) []Row {
 			continue
 		}
 		out = append(out, Row{
-			ID:        e.ID,
-			Title:     e.Title,
-			Meta:      rowMeta(e),
-			State:     e.State,
-			LocalPath: e.LocalPath,
+			ID:          e.ID,
+			Title:       e.Title,
+			State:       e.State,
+			LocalPath:   e.LocalPath,
+			Created:     e.Created,
+			DurationSec: e.DurationSec,
 		})
 	}
 	return out
@@ -85,21 +87,18 @@ func matchFilter(state, filter string) bool {
 	}
 }
 
-func rowMeta(e Entry) string {
-	when := "未知时间"
-	if !e.Created.IsZero() {
-		when = e.Created.Local().Format("2006-01-02 15:04")
-	}
-	return fmt.Sprintf("%s · %s", when, formatDuration(e.DurationSec))
-}
-
-func formatDuration(sec int) string {
+// DurationLine formats a recording duration for the row view.
+func DurationLine(lang string, sec int) string {
 	if sec <= 0 {
-		return "0秒"
+		return T(lang, "duration.sec0")
 	}
 	m, s := sec/60, sec%60
-	if m >= 60 {
-		return fmt.Sprintf("%d小时%02d分", m/60, m%60)
+	switch {
+	case m >= 60:
+		return fmt.Sprintf(T(lang, "duration.hour"), m/60, m%60)
+	case m > 0:
+		return fmt.Sprintf(T(lang, "duration.min"), m, s)
+	default:
+		return fmt.Sprintf(T(lang, "duration.sec"), sec)
 	}
-	return fmt.Sprintf("%d分%02d秒", m, s)
 }

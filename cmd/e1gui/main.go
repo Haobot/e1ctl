@@ -25,6 +25,8 @@ import (
 //go:embed appinfo.toml
 var appinfoTOML []byte
 
+var version = "dev"
+
 func main() {
 	release, second, err := egui.Acquire()
 	if err != nil {
@@ -37,9 +39,15 @@ func main() {
 	defer release()
 
 	var connect, cfgPath string
+	var showVersion bool
 	flag.StringVar(&connect, "connect", "", "attach to this server URL instead of starting the embedded engine")
 	flag.StringVar(&cfgPath, "config", "", "config file (default from the OS config dir)")
+	flag.BoolVar(&showVersion, "version", false, "print the version and exit")
 	flag.Parse()
+	if showVersion {
+		fmt.Println("e1gui", version)
+		return
+	}
 
 	cfg, err := loadConfig(cfgPath)
 	if err != nil {

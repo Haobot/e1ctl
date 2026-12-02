@@ -20,10 +20,31 @@ var filterPills = []struct {
 	{"too-short", "filters.tooshort"},
 }
 
-// libraryView renders the filter pills, the search box and the recording list.
+type libraryItem struct {
+	header string
+	row    *egui.Row
+}
+
+// libraryView renders the filter pills, the search box and the day-grouped,
+// virtualised recording list.
 func libraryView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
 	rows := egui.FilterRows(a.Entries, a.Filter, a.Query)
+
+	items := make([]libraryItem, 0, len(rows))
+	lastDay := ""
+	for i := range rows {
+		day := ""
+		if !rows[i].Created.IsZero() {
+			day = rows[i].Created.Local().Format("2006-01-02")
+		}
+		if day != lastDay {
+			items = append(items, libraryItem{header: dayHeader(a.Lang, day)})
+			lastDay = day
+		}
+		r := rows[i]
+		items = append(items, libraryItem{row: &r})
+	}
 
 	pills := make([]gui.View, 0, len(filterPills))
 	for _, f := range filterPills {
@@ -49,9 +70,19 @@ func libraryView(w *gui.Window) gui.View {
 		}),
 		gui.VirtualList(gui.VirtualListCfg{
 			ID:        "library-list",
-			ItemCount: len(rows),
-			ItemKey:   func(i int) string { return rows[i].ID },
-			ItemView:  func(i int, _ float32) gui.View { return rowView(w, rows[i]) },
+			ItemCount: len(items),
+			ItemKey: func(i int) string {
+				if items[i].row != nil {
+					return "r:" + items[i].row.ID
+				}
+				return "h:" + items[i].header
+			},
+			ItemView: func(i int, _ float32) gui.View {
+				if items[i].row != nil {
+					return rowView(w, *items[i].row)
+				}
+				return gui.Text(gui.TextCfg{Text: items[i].header})
+			},
 		}),
 	}})
 }

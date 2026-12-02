@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Client is a small typed HTTP client for the e1ctl server.
@@ -34,6 +35,8 @@ func (c *Client) Health(ctx context.Context) error {
 
 // Get does a GET and returns the body. A non-2xx response is an error.
 func (c *Client) Get(ctx context.Context, path string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return nil, err
@@ -64,6 +67,8 @@ func (c *Client) Post(ctx context.Context, path string, body any) ([]byte, error
 		}
 		rdr = bytes.NewReader(b)
 	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, rdr)
 	if err != nil {
 		return nil, err

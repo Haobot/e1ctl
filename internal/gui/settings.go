@@ -4,7 +4,7 @@
 package gui
 
 import (
-	"encoding/json"
+	"time"
 
 	gui "github.com/go-gui-org/go-gui/gui"
 )
@@ -21,15 +21,6 @@ func defaultSettings() Settings {
 	return Settings{Lang: "zh-CN", Theme: "system", Tray: true, Filter: "all"}
 }
 
-// mergeSettings decodes data over dst; missing keys keep their defaults.
-func mergeSettings(dst Settings, data []byte) Settings {
-	tmp := dst
-	if err := json.Unmarshal(data, &tmp); err != nil {
-		return dst
-	}
-	return tmp
-}
-
 // LoadSettings reads the UI preferences, applying defaults for missing keys.
 func LoadSettings(w *gui.Window) (Settings, error) {
 	s := defaultSettings()
@@ -42,4 +33,13 @@ func LoadSettings(w *gui.Window) (Settings, error) {
 // SaveSettings writes the UI preferences.
 func SaveSettings(w *gui.Window, s Settings) error {
 	return gui.SaveSettings(w, s)
+}
+
+// MetaLine formats a recording's date and duration for the row view.
+func MetaLine(lang string, created time.Time, dur int) string {
+	when := T(lang, "unknownTime")
+	if !created.IsZero() {
+		when = created.Local().Format("2006-01-02 15:04")
+	}
+	return when + " · " + DurationLine(lang, dur)
 }

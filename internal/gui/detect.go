@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // SetupStep is one prerequisite shown in the first-run setup state.
@@ -22,6 +23,8 @@ type SetupStep struct {
 // DetectSetup probes the prerequisites the app cannot bundle: adb, the USB
 // permission/driver, and the pen itself. It never installs anything.
 func DetectSetup(ctx context.Context, adbPath string) []SetupStep {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	adbOK := false
 	if out, err := exec.CommandContext(ctx, adbPath, "version").CombinedOutput(); err == nil || strings.Contains(string(out), "Android Debug Bridge") {
 		adbOK = true

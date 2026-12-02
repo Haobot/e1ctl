@@ -26,7 +26,7 @@ func advancedView(w *gui.Window) gui.View {
 	if a.Device != nil {
 		children = append(children,
 			gui.Text(gui.TextCfg{Text: a.Device.SN + " · " + a.Device.Model}),
-			gui.Text(gui.TextCfg{Text: "固件 " + a.Device.Firmware + " · SSID " + a.Device.SSID}),
+			gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "device.firmware") + " " + a.Device.Firmware + " · " + egui.T(a.Lang, "device.ssid") + " " + a.Device.SSID}),
 		)
 	}
 	if a.Programs != nil {
