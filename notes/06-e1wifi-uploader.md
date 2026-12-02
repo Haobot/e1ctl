@@ -308,8 +308,8 @@ and the version constant. An upstream checkout can override the source with
   automatic clock-skew correction, no upload while recording).
 - This repository: `pen/e1wifi/` (vendored source), `internal/assets/assets.go`,
   `internal/assets/e1wifi-arm64`, `internal/assets/auto_reboot.sh`,
-  `internal/e1/programs.go`, `internal/sync/sync.go`, `README.md` §1, §8, §11,
-  §12.
+  `internal/e1/programs.go`, `internal/sync/sync.go`, `README.md` §1, §9, §12,
+  §13.
 - Related notes: [03-wifi-capabilities.md](03-wifi-capabilities.md) §3–§7
   (mailbox protocol, host-side client behaviour, risks),
   [05-run-own-apps-on-the-pen.md](05-run-own-apps-on-the-pen.md) §3 (how

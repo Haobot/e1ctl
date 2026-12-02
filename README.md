@@ -1,9 +1,10 @@
 # e1ctl
 
-A single Go program that controls a **Sogou E1** recorder over **USB (adb)** on
-Linux. It runs as a CLI for a human on a headless box, and as a local HTTP
-server so Home Assistant, a sync daemon or a web UI can drive the same
-operations.
+A single Go program that controls a **Sogou E1** recorder over **USB (adb)**.
+It runs as a CLI for a human on a headless box, as a local HTTP server so Home
+Assistant, a sync daemon or a web UI can drive the same operations, and as a
+cross-platform desktop GUI (`e1gui`) on Linux and Windows — see
+[8](#8-desktop-gui-e1gui).
 
 Scope is USB/adb only. WiFi mailbox management (OSS credentials, heartbeat) is
 deliberately out of scope; the pen-side WiFi *uploader* can still be installed
@@ -428,7 +429,111 @@ connection. A second `POST /v1/sync` for the same pen is refused with 409.
 
 ---
 
-## 8. Behaviour reproduced from the macOS app
+## 8. Desktop GUI (e1gui)
+
+`e1gui` is a desktop front end for the same engine, built with
+[go-gui](https://github.com/go-gui-org/go-gui). One CGO-free Go binary runs on
+Linux and Windows. It attaches to an already-running `e1ctl serve` when there
+is one, otherwise it starts the engine in-process on `server.addr`. Running it
+needs no root/admin privileges and no systemd unit.
+
+### 8.1 Build
+
+A Go 1.26+ toolchain is needed only to build; both targets are
+`CGO_ENABLED=0`, so they cross-compile from any machine:
+
+```sh
+make gui            # ./e1gui      (linux/amd64)
+make gui-windows    # ./e1gui.exe  (windows/amd64, GUI subsystem)
+make gui-package    # both
+./e1gui --version
+```
+
+On Linux the binary opens X11/Wayland at run time instead of linking them:
+`GOGUI_WAYLAND=0` forces X11 on a Wayland desktop and `GOGUI_RENDERER=soft`
+uses the CPU renderer when no GPU context is available. The Windows build also
+falls back to the software renderer automatically, or honours
+`GOGUI_RENDERER=soft`.
+
+### 8.2 Run on Linux
+
+At startup it checks the prerequisites and shows the setup state for anything
+missing:
+
+1. **adb** — install Android platform-tools and put `adb` on `PATH`:
+   `sudo pacman -S android-tools` (Arch/Omarchy), `sudo apt install
+   android-tools-adb` (Debian/Ubuntu) or `sudo dnf install android-tools`.
+2. **USB access** — install the udev rule from 2.2 (`adbusers`; Debian/Ubuntu
+   uses group `adb`), reload udev and replug the pen.
+3. **A graphical session** — X11 or Wayland, with `GOGUI_RENDERER=soft` as the
+   fallback when GL is unavailable.
+
+Then start it:
+
+```sh
+./e1gui                                 # attach to e1ctl serve, else start embedded
+./e1gui --connect http://host:8787      # attach to a specific server
+./e1gui --config ~/.config/e1ctl/config.yaml
+```
+
+If `server.addr` (default `127.0.0.1:8787`) is busy, the embedded engine picks
+another loopback port and shows the actual URL in **Advanced**. A second launch
+prints `e1gui is already running` and exits; the first instance owns the engine
+and the store. Quit from the tray menu — closing the window hides to the tray
+when minimize-to-tray is on.
+
+### 8.3 Run on Windows
+
+Copy `e1gui.exe` to the PC (build it there, or cross-build with
+`make gui-windows`), then prepare the recorder:
+
+1. Install Google's **platform-tools** and put `adb.exe` on `PATH`, or point
+   `E1CTL_ADB_PATH` at it (for example
+   `E1CTL_ADB_PATH=C:\platform-tools\adb.exe`).
+2. Enable adb on the pen (1.3) and plug it in.
+3. Give the recorder's **ADB Interface** (USB `VID_2207&PID_0011`) a WinUSB
+   driver with [zadig](https://zadig.akeo.ie/): *Options → List All Devices*,
+   select the E1's ADB Interface and replace its driver with **WinUSB**. This
+   one-time step needs administrator rights and cannot be done by the app.
+4. Start `e1gui.exe`.
+
+Double-clicking is enough; `-H=windowsgui` means no console window is opened
+(a build without that flag pops a terminal behind the window). The same
+single-instance rule applies.
+
+### 8.4 Paths and configuration
+
+`e1gui` reads the same configuration as `e1ctl` (3.1); only the per-user
+defaults differ:
+
+| | Linux | Windows |
+|---|---|---|
+| Config | `~/.config/e1ctl/config.yaml` (`$XDG_CONFIG_HOME` respected) | `%AppData%\e1ctl\config.yaml` |
+| Store | `~/.local/share/e1ctl/e1.db` (`$XDG_DATA_HOME` respected) | `%LocalAppData%\e1ctl\e1.db` |
+| Audio | `~/Music/E1录音` | `%USERPROFILE%\Music\E1录音` |
+
+Override them with `--config`, `E1CTL_CONFIG`, `E1CTL_STORE_PATH`,
+`E1CTL_AUDIO_DIR` and the other `E1CTL_*` variables from 3.2. UI preferences
+(language 中文 / English, theme, minimize-to-tray, filter) are stored separately
+by go-gui under the app id `e1gui`.
+
+### 8.5 Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Setup shows **安装 adb** | install platform-tools; check `PATH` or `E1CTL_ADB_PATH` |
+| USB step stays red / `adb devices` is empty | Linux: udev rule and group (2.2); Windows: zadig WinUSB driver |
+| black window or `ErrNoGPUContext` | `GOGUI_RENDERER=soft ./e1gui` |
+| rendering problems on Wayland | `GOGUI_WAYLAND=0 ./e1gui` |
+| `e1gui is already running` | an instance already owns the engine; use it or quit it from the tray |
+| sync does not start | check **Advanced** for the actual API URL and the log tail |
+
+The design and implementation notes live in `notes/14-e1gui-design.md` and
+`docs/e1gui.md`.
+
+---
+
+## 9. Behaviour reproduced from the macOS app
 
 | Behaviour | Detail |
 |---|---|
@@ -443,7 +548,7 @@ connection. A second `POST /v1/sync` for the same pen is refused with 409.
 | Pen programs | clock script and hook by MD5; uploader by version from its log |
 | Uploader notice | copied paths are appended to `/userdata/e1wifi/state/uploaded` |
 
-## 9. Security notes
+## 10. Security notes
 
 - **No shell interpolation of device-supplied strings.** Paths from the
   database are validated (absolute, under `/mnt/sdcard` or `/userdata`, no
@@ -457,14 +562,14 @@ connection. A second `POST /v1/sync` for the same pen is refused with 409.
 - **Filesystem safety.** The audio dir is created `0755`; `.part` files are
   removed on failure or cancellation.
 
-## 10. State
+## 11. State
 
 SQLite at `~/.local/share/e1ctl/e1.db` (pure-Go driver, WAL mode): known
 devices, recordings with their local path and status, jobs, and the per-device
 `handled` / `before` / `clock_off` sets. Re-running after a crash does not
 duplicate files or re-copy.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
@@ -476,7 +581,7 @@ duplicate files or re-copy.
 | a recording is skipped | still recording (`duration 0`), too short, modified < 60 s ago, or marked `before` at first sight |
 | a copy stops halfway | the `.part` file is removed; re-run `e1ctl sync` |
 
-## 12. Build and test
+## 13. Build and test
 
 The pen-side uploader source is vendored at `pen/e1wifi` (from
 [yinloo](https://github.com/seabird000/yinloo), MIT; see
@@ -520,7 +625,7 @@ The tests drive a **fake adb** shell script (`testdata/fakeadb/`) that answers
 the probe and component commands from fixtures, plus a synthetic
 `E1-DATA.db`; no hardware is needed.
 
-## 13. Licence
+## 14. Licence
 
 **GPL-3.0-or-later** — see `LICENSE`. Every Go source file carries an
 `SPDX-License-Identifier: GPL-3.0-or-later` line.
@@ -531,9 +636,10 @@ those files keep their MIT terms (`internal/assets/*.sh`, the `e1wifi-arm64`
 binary built from `yinloo/pen/e1wifi`). See `THIRD_PARTY_LICENSES.md` for the
 full notices.
 
-## 14. Layout
+## 15. Layout
 ```
-cmd/e1ctl/            entry point
+cmd/e1ctl/            CLI and HTTP server entry point
+cmd/e1gui/            desktop GUI entry point (Linux + Windows)
 internal/adb/         adb exec wrapper (timeouts, cancellation, no shell strings)
 internal/config/      YAML + environment configuration, path expansion
 internal/e1/          detect, status, recordings, pull, programs, clock
@@ -542,6 +648,7 @@ internal/sync/        idempotent sync worker + event stream
 internal/server/      HTTP API, auth, SSE
 internal/mdns/        mDNS/DNS-SD advertisement and address selection
 internal/cli/         cobra command tree
+internal/gui/         GUI app: engine attach/start, views, tray, settings
 internal/assets/      embedded e1sync.sh, auto_reboot.sh, e1wifi-arm64
 testdata/             fake adb, synthetic database, golden JSON
 examples/e1-hello/   native-menu demo app
