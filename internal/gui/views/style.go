@@ -17,7 +17,7 @@ func cardCfg() gui.ContainerCfg {
 		Radius:     gui.RadiusMedium,
 		Padding:    t.PaddingMedium,
 		SizeBorder: gui.BorderPx(t.SizeBorder),
-		Sizing:     gui.FillFill,
+		Sizing:     gui.FillFit,
 	}
 }
 

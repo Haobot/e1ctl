@@ -5,6 +5,7 @@ package views
 
 import (
 	"fmt"
+	"strings"
 
 	egui "e1ctl/internal/gui"
 	"e1ctl/internal/pendisco"
@@ -32,23 +33,26 @@ func storageLabel(lang string, free *int64) string {
 	return fmt.Sprintf(egui.T(lang, "storage"), fmt.Sprintf("%.1f GB", float64(*free)/1e9))
 }
 
-// heroView renders the pen status and the Sync button.
+// heroView renders the pen status as a card: the pen, its state and one clear
+// primary action, with the secondary actions beside it.
 func heroView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
+	theme := gui.CurrentTheme()
 
 	name := egui.T(a.Lang, "device.fallback")
 	if a.Device != nil && a.Device.SN != "" {
 		name = a.Device.SN
 	}
-	status := egui.T(a.Lang, "disconnected")
+
+	statusLabel := egui.T(a.Lang, "disconnected")
+	statusVariant := gui.BadgeDefault
 	if a.Device != nil {
-		status = egui.T(a.Lang, "connected")
-		if a.Device.Battery != nil {
-			status = fmt.Sprintf("%s · 🔋 %d%%", egui.T(a.Lang, "connected"), *a.Device.Battery)
-		}
+		statusLabel = egui.T(a.Lang, "connected")
+		statusVariant = gui.BadgeSuccess
 	}
 	if a.Err != "" {
-		status = a.Err
+		statusLabel = a.Err
+		statusVariant = gui.BadgeError
 	}
 
 	lastSync := egui.T(a.Lang, "never")
@@ -56,29 +60,18 @@ func heroView(w *gui.Window) gui.View {
 		lastSync = a.LastSync.Local().Format("2006-01-02 15:04")
 	}
 
-	children := []gui.View{
-		gui.Text(gui.TextCfg{Text: name, TextStyle: gui.CurrentTheme().TextStyleDisplay}),
-		gui.Text(gui.TextCfg{Text: status}),
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "lastSync") + " " + lastSync}),
-	}
+	meta := make([]string, 0, 3)
 	if a.Device != nil {
-		children = append(children, gui.Text(gui.TextCfg{Text: clockLabel(a.Lang, a.Device.Clock) + " · " + storageLabel(a.Lang, a.Device.FreeBytes)}))
+		meta = append(meta, storageLabel(a.Lang, a.Device.FreeBytes), clockLabel(a.Lang, a.Device.Clock))
 	} else if len(a.Pens) == 0 {
-		children = append(children, gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "noPen")}))
+		meta = append(meta, egui.T(a.Lang, "noPen"))
 	}
-	if a.Syncing {
-		percent := float32(0)
-		if a.ProgressTotal > 0 {
-			percent = float32(a.ProgressDone) / float32(a.ProgressTotal)
-		}
-		children = append(children,
-			gui.ProgressBar(gui.ProgressBarCfg{ID: "sync-progress", Percent: percent, TextShow: true, Sizing: gui.FillFixed}),
-			gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "syncing")}),
-		)
-	}
+	meta = append(meta, egui.T(a.Lang, "lastSync")+" "+lastSync)
+
+	var nameView gui.View
 	if len(a.Pens) > 1 {
 		sel := a.Selected
-		children = append(children, gui.Select(gui.SelectCfg{
+		nameView = gui.Select(gui.SelectCfg{
 			ID:       "pen-select",
 			Label:    egui.T(a.Lang, "pen"),
 			Items:    penNames(a.Pens),
@@ -88,27 +81,82 @@ func heroView(w *gui.Window) gui.View {
 					a.SetSelected(s[0])
 				}
 			},
-		}))
+		})
+	} else {
+		nameView = gui.Text(gui.TextCfg{Text: name, TextStyle: theme.TextStyleTitle})
 	}
-	children = append(children,
-		gui.Button(gui.ButtonCfg{
-			ID:       "sync-button",
-			Label:    egui.T(a.Lang, "sync"),
-			Disabled: a.Syncing || !a.HasPen(),
-			OnClick:  func(gui.EventCtx) { a.Sync(w.Ctx()) },
+
+	badges := []gui.View{
+		gui.Badge(gui.BadgeCfg{Label: statusLabel, Variant: statusVariant}),
+	}
+	if a.Device != nil && a.Device.Battery != nil {
+		label := fmt.Sprintf("🔋 %d%%", *a.Device.Battery)
+		if a.Device.Charging {
+			label += " ⚡"
+		}
+		badges = append(badges, gui.Badge(gui.BadgeCfg{Label: label}))
+	}
+
+	mainContent := []gui.View{
+		gui.Row(gui.ContainerCfg{Content: append([]gui.View{nameView}, badges...)}),
+		caption(strings.Join(meta, " · ")),
+	}
+	if a.Syncing {
+		percent := float32(0)
+		if a.ProgressTotal > 0 {
+			percent = float32(a.ProgressDone) / float32(a.ProgressTotal)
+		}
+		mainContent = append(mainContent,
+			gui.ProgressBar(gui.ProgressBarCfg{ID: "sync-progress", Percent: percent, TextShow: true, Sizing: gui.FillFixed}),
+			caption(egui.T(a.Lang, "syncing")),
+		)
+	}
+	main := gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Spacing: gui.SpacingSmall,
+		Content: mainContent,
+	})
+
+	actions := gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FitFit,
+		Spacing: gui.SpacingSmall,
+		Content: []gui.View{
+			gui.Button(gui.ButtonCfg{
+				ID:       "sync-button",
+				Label:    egui.T(a.Lang, "sync"),
+				Variant:  gui.ButtonPrimary,
+				Disabled: a.Syncing || !a.HasPen(),
+				OnClick:  func(gui.EventCtx) { a.Sync(w.Ctx()) },
+			}),
+			gui.Row(gui.ContainerCfg{
+				Spacing: gui.SpacingSmall,
+				Content: []gui.View{
+					gui.Button(gui.ButtonCfg{
+						ID:      "advanced-button",
+						Label:   egui.T(a.Lang, "advanced.title"),
+						Variant: gui.ButtonGhost,
+						OnClick: func(gui.EventCtx) { Advanced(w) },
+					}),
+					gui.Button(gui.ButtonCfg{
+						ID:      "prefs-button",
+						Label:   "⚙",
+						Variant: gui.ButtonGhost,
+						OnClick: func(gui.EventCtx) { Prefs(w) },
+					}),
+				},
+			}),
+		},
+	})
+
+	card := cardCfg()
+	card.Content = []gui.View{
+		gui.Row(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Spacing: gui.SpacingMedium,
+			Content: []gui.View{main, actions},
 		}),
-		gui.Button(gui.ButtonCfg{
-			ID:      "prefs-button",
-			Label:   "⚙",
-			OnClick: func(gui.EventCtx) { Prefs(w) },
-		}),
-		gui.Button(gui.ButtonCfg{
-			ID:      "advanced-button",
-			Label:   egui.T(a.Lang, "advanced.title"),
-			OnClick: func(gui.EventCtx) { Advanced(w) },
-		}),
-	)
-	return gui.Column(gui.ContainerCfg{Content: children})
+	}
+	return gui.Column(card)
 }
 
 func penNames(pens []pendisco.Pen) []string {
