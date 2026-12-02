@@ -4,6 +4,8 @@
 package views
 
 import (
+	"fmt"
+
 	egui "e1ctl/internal/gui"
 
 	gui "github.com/go-gui-org/go-gui/gui"
@@ -48,9 +50,33 @@ func setupHint(lang, id string) string {
 	}
 }
 
-// setupView is the full-window first-run prerequisite state.
+// setupStepContent is one step's title, body and hint.
+func setupStepContent(lang string, s egui.SetupStep) []gui.View {
+	theme := gui.CurrentTheme()
+	content := []gui.View{
+		gui.Text(gui.TextCfg{Text: stepTitle(lang, s.ID, s.Title), TextStyle: theme.TextStyleBody}),
+		caption(setupBody(lang, s.ID)),
+	}
+	if h := setupHint(lang, s.ID); h != "" {
+		if s.ID == "adb" {
+			content = append(content, gui.Button(gui.ButtonCfg{
+				Label:   h,
+				Variant: gui.ButtonGhost,
+				OnClick: func(gui.EventCtx) { _ = egui.OpenPath(h) },
+			}))
+		} else {
+			content = append(content, caption(h))
+		}
+	}
+	return content
+}
+
+// setupView is the full-window first-run prerequisite state: one card per
+// step, each with a live status badge.
 func setupView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
+	theme := gui.CurrentTheme()
+
 	var adbOK, usbOK bool
 	for _, s := range a.Setup {
 		switch s.ID {
@@ -63,42 +89,54 @@ func setupView(w *gui.Window) gui.View {
 	continuable := adbOK && usbOK
 
 	children := []gui.View{
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.title"), TextStyle: gui.CurrentTheme().TextStyleDisplay}),
-		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.subtitle")}),
+		gui.Text(gui.TextCfg{Text: egui.T(a.Lang, "setup.title"), TextStyle: theme.TextStyleDisplay}),
+		caption(egui.T(a.Lang, "setup.subtitle")),
 	}
-	for _, s := range a.Setup {
-		mark := "✗"
-		if s.OK {
-			mark = "✓"
+	for i, s := range a.Setup {
+		label := egui.T(a.Lang, "setup.ok")
+		variant := gui.BadgeSuccess
+		if !s.OK {
+			label = egui.T(a.Lang, "setup.missing")
+			variant = gui.BadgeWarning
 		}
-		children = append(children,
-			gui.Text(gui.TextCfg{Text: mark + " " + stepTitle(a.Lang, s.ID, s.Title)}),
-			gui.Text(gui.TextCfg{Text: setupBody(a.Lang, s.ID)}),
-		)
-		if h := setupHint(a.Lang, s.ID); h != "" {
-			if s.ID == "adb" {
-				children = append(children, gui.Button(gui.ButtonCfg{
-					Label:   h,
-					OnClick: func(gui.EventCtx) { _ = egui.OpenPath(h) },
-				}))
-			} else {
-				children = append(children, gui.Text(gui.TextCfg{Text: h}))
-			}
+		card := cardCfg()
+		card.Content = []gui.View{
+			gui.Row(gui.ContainerCfg{
+				Sizing:  gui.FillFit,
+				Spacing: gui.SpacingSmall,
+				Content: []gui.View{
+					gui.Text(gui.TextCfg{Text: fmt.Sprintf("%d", i+1), TextStyle: theme.TextStyleTitleSmall}),
+					gui.Column(gui.ContainerCfg{
+						Sizing:  gui.FillFill,
+						Spacing: gui.SpacingSmall,
+						Content: setupStepContent(a.Lang, s),
+					}),
+					gui.Badge(gui.BadgeCfg{Label: label, Variant: variant}),
+				},
+			}),
 		}
+		children = append(children, gui.Column(card))
 	}
 	children = append(children,
-		gui.Button(gui.ButtonCfg{
-			ID:       "detect-again",
-			Label:    egui.T(a.Lang, "setup.detect"),
-			Disabled: a.Detecting,
-			OnClick:  func(gui.EventCtx) { a.RunDetect(w.Ctx()) },
-		}),
-		gui.Button(gui.ButtonCfg{
-			ID:       "setup-done",
-			Label:    egui.T(a.Lang, "setup.continue"),
-			Disabled: !continuable || a.Detecting,
-			OnClick:  func(gui.EventCtx) { a.FinishSetup() },
+		gui.Row(gui.ContainerCfg{
+			Spacing: gui.SpacingSmall,
+			Content: []gui.View{
+				gui.Button(gui.ButtonCfg{
+					ID:       "detect-again",
+					Label:    egui.T(a.Lang, "setup.detect"),
+					Variant:  gui.ButtonGhost,
+					Disabled: a.Detecting,
+					OnClick:  func(gui.EventCtx) { a.RunDetect(w.Ctx()) },
+				}),
+				gui.Button(gui.ButtonCfg{
+					ID:       "setup-done",
+					Label:    egui.T(a.Lang, "setup.continue"),
+					Variant:  gui.ButtonPrimary,
+					Disabled: !continuable || a.Detecting,
+					OnClick:  func(gui.EventCtx) { a.FinishSetup() },
+				}),
+			},
 		}),
 	)
-	return gui.Column(gui.ContainerCfg{Content: children})
+	return gui.Column(gui.ContainerCfg{Spacing: gui.SpacingMedium, Content: children})
 }

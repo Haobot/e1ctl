@@ -32,6 +32,8 @@
   "storage": "存储 %s 可用",
   "setup.detect": "重新检测",
   "setup.continue": "检测并继续",
+  "setup.ok": "已就绪",
+  "setup.missing": "待处理",
   "filters.all": "全部",
   "filters.copied": "已复制",
   "filters.onpen": "在笔上",

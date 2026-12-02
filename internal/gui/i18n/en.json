@@ -32,6 +32,8 @@
   "storage": "%s free",
   "setup.detect": "Check again",
   "setup.continue": "Check and continue",
+  "setup.ok": "Ready",
+  "setup.missing": "To do",
   "filters.all": "All",
   "filters.copied": "Copied",
   "filters.onpen": "On pen",
