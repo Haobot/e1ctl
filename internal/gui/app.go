@@ -298,10 +298,11 @@ func (a *App) SetLang(lang string) {
 	a.rebuildTray()
 }
 
-// SetTheme switches the theme preference and persists it.
+// SetTheme switches the theme preference, applies it and persists it.
 func (a *App) SetTheme(theme string) {
 	a.Theme = theme
 	a.saveSettings()
+	a.Queue(func(*gui.Window) { ApplyTheme(a.Window, theme) })
 }
 
 // SetTray enables or removes the tray icon and persists the preference.

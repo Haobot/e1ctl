@@ -105,6 +105,7 @@ func main() {
 			if s, err := egui.LoadSettings(w); err == nil {
 				a.Lang, a.Theme, a.Tray, a.Filter = s.Lang, s.Theme, s.Tray, s.Filter
 			}
+			egui.ApplyTheme(w, a.Theme)
 			if err := egui.SetupTray(a); err != nil {
 				fmt.Fprintln(os.Stderr, "e1gui: tray:", err)
 			}
