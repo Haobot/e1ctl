@@ -138,5 +138,5 @@ func setupView(w *gui.Window) gui.View {
 			},
 		}),
 	)
-	return gui.Column(gui.ContainerCfg{Spacing: gui.SpacingMedium, Content: children})
+	return gui.Column(gui.ContainerCfg{Sizing: gui.FillFill, Spacing: gui.SpacingMedium, Content: children})
 }

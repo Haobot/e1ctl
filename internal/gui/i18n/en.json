@@ -75,6 +75,7 @@
   "advanced.attached": "attached",
   "advanced.embedded": "embedded",
   "advanced.token": "Token",
+  "advanced.token.none": "Not set",
   "advanced.programs": "Programs",
   "advanced.log": "Log",
   "tray.show": "Show window",
