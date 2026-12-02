@@ -47,6 +47,17 @@ usable before a pen is attached.
 - Preferences: language (中文 / English), theme, minimize-to-tray.
 - System tray: show/hide, sync now, open the audio folder, quit.
 
+## Fonts
+
+The UI reads one family per platform, chosen for a Chinese-first interface:
+**Noto Sans CJK SC** on Linux, **Microsoft YaHei** on Windows, **PingFang SC**
+on macOS. Naming the Simplified Chinese face keeps Han ideographs in Chinese
+shapes. Without it the CJK fallback leads with the first regional face the
+text stack discovers — here the calligraphic AR PL KaitiM/SungtiL fonts — which
+is neither modern nor the right regional variant. A system without the named
+face falls back to its default sans-serif, so an unusual install degrades
+rather than rendering tofu.
+
 ## Configuration and paths
 
 `e1gui` uses the same configuration as `e1ctl`:

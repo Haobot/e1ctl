@@ -517,7 +517,9 @@ defaults differ:
 Override them with `--config`, `E1CTL_CONFIG`, `E1CTL_STORE_PATH`,
 `E1CTL_AUDIO_DIR` and the other `E1CTL_*` variables from 3.2. UI preferences
 (language 中文 / English, theme, minimize-to-tray, filter) are stored separately
-by go-gui under the app id `e1gui`.
+by go-gui under the app id `e1gui`. The UI font is chosen per platform (Noto
+Sans CJK SC on Linux, Microsoft YaHei on Windows, PingFang SC on macOS); see
+`docs/e1gui.md`.
 
 ### 8.5 Troubleshooting
 

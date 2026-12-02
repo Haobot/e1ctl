@@ -32,3 +32,19 @@ func TestApplyThemePins(t *testing.T) {
 		t.Errorf("after ApplyTheme(dark), theme = %q", got)
 	}
 }
+
+func TestApplyThemeUsesUIFont(t *testing.T) {
+	w := gui.NewTestWindow(t, gui.WindowCfg{AppInfo: appinfo.Info{ID: "e1gui-test"}})
+	ApplyTheme(w, "light")
+	th := w.Theme()
+	if got := th.TextStyleBody.Family; got != uiFontFamily() {
+		t.Errorf("body family = %q, want %q", got, uiFontFamily())
+	}
+	if got := th.TextStyleDisplay.Family; got != uiFontFamily() {
+		t.Errorf("display family = %q, want %q", got, uiFontFamily())
+	}
+	// The icon roles must stay on the bundled icon font, not the UI face.
+	if got := th.TextStyleIconMedium.Family; got != gui.IconFontName {
+		t.Errorf("icon family = %q, want %q", got, gui.IconFontName)
+	}
+}
