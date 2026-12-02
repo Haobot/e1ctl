@@ -25,12 +25,71 @@ type libraryItem struct {
 	row    *egui.Row
 }
 
-// libraryView renders the filter pills, the search box and the day-grouped,
-// virtualised recording list.
+// libraryView renders the filter segments, the search box and the day-grouped,
+// virtualised recording list, with a reading state and an empty state.
 func libraryView(w *gui.Window) gui.View {
 	a := gui.State[egui.App](w)
 	rows := egui.FilterRows(a.Entries, a.Filter, a.Query)
 
+	options := make([]gui.SegmentOption, 0, len(filterPills))
+	for _, f := range filterPills {
+		options = append(options, gui.NewSegmentOption(egui.T(a.Lang, f.key), f.id))
+	}
+
+	content := []gui.View{
+		gui.Row(gui.ContainerCfg{
+			Sizing:  gui.FillFit,
+			Spacing: gui.SpacingSmall,
+			Content: []gui.View{
+				gui.SegmentedControl(gui.SegmentedControlCfg{
+					ID:       "filter",
+					Options:  options,
+					Value:    a.Filter,
+					OnSelect: func(v string, _ gui.EventCtx) { a.SetFilter(v) },
+				}),
+				gui.Column(gui.ContainerCfg{Sizing: gui.FillFill}),
+				gui.Input(gui.InputCfg{
+					ID:            "search",
+					Placeholder:   egui.T(a.Lang, "search"),
+					MinWidth:      160,
+					OnTextChanged: func(s string, _ gui.EventCtx) { a.SetQuery(s) },
+				}),
+			},
+		}),
+	}
+
+	switch {
+	case !a.Loaded:
+		content = append(content, caption(egui.T(a.Lang, "loading")))
+	case len(rows) == 0:
+		content = append(content, emptyView(a.Lang))
+	default:
+		content = append(content, listView(w, a.Lang, rows))
+	}
+
+	return gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Spacing: gui.SpacingSmall,
+		Content: content,
+	})
+}
+
+// emptyView is the library's no-recordings state.
+func emptyView(lang string) gui.View {
+	return gui.Column(gui.ContainerCfg{
+		Sizing:  gui.FillFill,
+		Spacing: gui.SpacingSmall,
+		HAlign:  gui.HAlignCenter,
+		VAlign:  gui.VAlignMiddle,
+		Content: []gui.View{
+			gui.Text(gui.TextCfg{Text: egui.T(lang, "empty.title"), TextStyle: gui.CurrentTheme().TextStyleTitleSmall}),
+			caption(egui.T(lang, "empty.body")),
+		},
+	})
+}
+
+// listView renders the day-grouped, virtualised recording list.
+func listView(w *gui.Window, lang string, rows []egui.Row) gui.View {
 	items := make([]libraryItem, 0, len(rows))
 	lastDay := ""
 	for i := range rows {
@@ -39,50 +98,28 @@ func libraryView(w *gui.Window) gui.View {
 			day = rows[i].Created.Local().Format("2006-01-02")
 		}
 		if day != lastDay {
-			items = append(items, libraryItem{header: dayHeader(a.Lang, day)})
+			items = append(items, libraryItem{header: dayHeader(lang, day)})
 			lastDay = day
 		}
 		r := rows[i]
 		items = append(items, libraryItem{row: &r})
 	}
 
-	pills := make([]gui.View, 0, len(filterPills))
-	for _, f := range filterPills {
-		f := f
-		variant := gui.ButtonSecondary
-		if a.Filter == f.id {
-			variant = gui.ButtonPrimary
-		}
-		pills = append(pills, gui.Button(gui.ButtonCfg{
-			ID:      "filter-" + f.id,
-			Label:   egui.T(a.Lang, f.key),
-			Variant: variant,
-			OnClick: func(gui.EventCtx) { a.SetFilter(f.id) },
-		}))
-	}
-
-	return gui.Column(gui.ContainerCfg{Content: []gui.View{
-		gui.Row(gui.ContainerCfg{Content: pills}),
-		gui.Input(gui.InputCfg{
-			ID:            "search",
-			Placeholder:   egui.T(a.Lang, "search"),
-			OnTextChanged: func(s string, _ gui.EventCtx) { a.SetQuery(s) },
-		}),
-		gui.VirtualList(gui.VirtualListCfg{
-			ID:        "library-list",
-			ItemCount: len(items),
-			ItemKey: func(i int) string {
-				if items[i].row != nil {
-					return "r:" + items[i].row.ID
-				}
-				return "h:" + items[i].header
-			},
-			ItemView: func(i int, _ float32) gui.View {
-				if items[i].row != nil {
-					return rowView(w, *items[i].row)
-				}
-				return gui.Text(gui.TextCfg{Text: items[i].header})
-			},
-		}),
-	}})
+	return gui.VirtualList(gui.VirtualListCfg{
+		ID:        "library-list",
+		Sizing:    gui.FillFill,
+		ItemCount: len(items),
+		ItemKey: func(i int) string {
+			if items[i].row != nil {
+				return "r:" + items[i].row.ID
+			}
+			return "h:" + items[i].header
+		},
+		ItemView: func(i int, _ float32) gui.View {
+			if items[i].row != nil {
+				return rowView(w, *items[i].row)
+			}
+			return caption(items[i].header)
+		},
+	})
 }

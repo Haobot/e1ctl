@@ -37,6 +37,7 @@ type App struct {
 	Entries []Entry
 	Filter  string
 	Query   string
+	Loaded  bool
 
 	Lang  string
 	Theme string
@@ -95,6 +96,7 @@ func (a *App) Refresh(ctx context.Context) {
 		if programs != nil {
 			a.Programs = programs
 		}
+		a.Loaded = true
 	})
 }
 
