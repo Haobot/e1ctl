@@ -1,11 +1,14 @@
 # e1ctl
 
 > 其他语言：[English](README.md)
+>
+> **第一次使用？** 按照[快速开始](QUICKSTART.zh-CN.md)把录音取到电脑上；本文件
+> 是完整参考。
 
 一个用 Go 编写的程序，通过 **USB（adb）** 控制 **搜狗 E1** 录音笔。它既可以作为
 CLI 供人在无图形界面的机器上使用，也可以作为本地 HTTP 服务，让 Home Assistant、
 同步守护进程或网页界面调用同一套操作；同时提供跨平台的桌面 GUI（`e1gui`），
-支持 Linux 和 Windows —— 见第 8 节。
+支持 Linux 和 Windows —— 见第 7 节。
 
 范围仅限 USB/adb。WiFi 邮箱管理（OSS 凭据、心跳）有意不纳入范围；笔端的 WiFi
 *上传器*仍可通过 USB 安装。
@@ -46,16 +49,7 @@ adb devices -l
 
 如果设备显示为 `unauthorized`，需要在笔的屏幕上解锁并接受本机的 RSA 密钥。
 
-### 1.3 准备录音笔
-
-1. 在设备上开启 adb：
-   **通用设置 → 关于本机 → 连续点「MAC 地址」→ 开发者模式 → 基本设置 → adb**。
-2. 保持笔有电；`e1ctl` 不会因电量低而中断正在进行的录音，但笔自身的 WiFi
-   上传器在电量低于 15 % 时会跳过上传。
-3. 屏幕熄灭几分钟后，笔会挂起到内存。若同步开始时笔处于睡眠状态，可能读到
-   过期数据；请按电源键唤醒。
-
-### 1.4 e1ctl 使用的笔端目录结构
+### 1.3 e1ctl 使用的笔端目录结构
 
 | 路径 | 用途 |
 |---|---|
@@ -76,43 +70,22 @@ adb devices -l
 
 ### 2.1 要求
 
-- Linux，且 `adb` 在 `PATH` 中（或设置 `adb_path`）。
+- Linux，且 `adb` 在 `PATH` 中（或设置 `adb_path`）；Windows 用于 `e1gui`。
 - 仅需 Go 1.26+ 工具链用于**编译**；生成的二进制是静态的，没有运行时依赖。
-- 使用可打开 USB 设备的用户账户（见 2.2）。**不要以 root 身份运行。**
+- 使用可打开 USB 设备的用户账户。**不要以 root 身份运行。**
 
-安装 adb：
-
-| 发行版 | 命令 |
-|---|---|
-| Debian / Ubuntu | `sudo apt install android-tools-adb` |
-| Fedora | `sudo dnf install android-tools` |
-| Arch / Omarchy | `sudo pacman -S android-tools` |
+安装 adb 并授予 USB 访问权限的步骤见
+[QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 3–4 步。
 
 ### 2.2 USB 权限（udev）
 
-没有规则时，只有 root 能打开笔。本仓库提供的规则匹配整个 Rockchip 厂商
-（`2207`），因此覆盖 1.2 中的两种 USB 模式：
-
-```sh
-sudo install -Dm644 systemd/99-e1-adb.rules /etc/udev/rules.d/99-e1-adb.rules
-sudo udevadm control --reload
-sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=2207
-```
-
-然后拔下并重新插入笔。该规则授予 `adbusers` 组（Arch/Omarchy）访问权限；在
-Debian/Ubuntu 上，把 `GROUP="adbusers"` 改为 `GROUP="adb"`，并确保你的用户属于
-该组（`usermod -aG adb $USER`，然后重新登录）。
-
-验证：
-
-```sh
-ls -l /dev/bus/usb/001/$(cat /sys/bus/usb/devices/1-8/devnum)   # 应为组可写
-groups | tr ' ' '\n' | grep -E 'adbusers|^adb$'
-adb devices -l                                                  # 应列出这支笔
-```
+本仓库提供的规则（`systemd/99-e1-adb.rules`）匹配整个 Rockchip 厂商（`2207`），
+因此覆盖 1.2 中的两种 USB 模式。它授予 `adbusers` 组（Arch/Omarchy）访问权限；
+在 Debian/Ubuntu 上使用 `adb` 组。安装与验证见
+[QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 4 步。
 
 如果 `e1ctl` 报告 *"adb lists no device"*，原因可能是以下之一：未安装 adb、笔仍处
-于仅 MTP 模式（1.3）、缺少 udev 规则，或需要重启 adb 守护进程
+于仅 MTP 模式（1.2）、缺少 udev 规则，或需要重启 adb 守护进程
 （`adb kill-server && adb start-server`）。
 
 ### 2.3 本机目录结构
@@ -126,28 +99,7 @@ adb devices -l                                                  # 应列出这�
 可用 `E1CTL_STORE_PATH` / `E1CTL_AUDIO_DIR` 覆盖状态/音频根目录（见 3.2），
 用 `--config` 或 `E1CTL_CONFIG` 覆盖配置文件。
 
-### 2.4 作为服务运行（systemd）
-
-`systemd/e1ctl.service` 提供了一个用户单元。它在 `127.0.0.1:8787` 上提供 HTTP
-API，以你的用户身份运行，只写入音频目录和状态目录：
-
-```sh
-mkdir -p ~/.config/systemd/user
-install -m644 systemd/e1ctl.service ~/.config/systemd/user/e1ctl.service
-systemctl --user daemon-reload
-systemctl --user enable --now e1ctl
-systemctl --user status e1ctl
-curl -s http://127.0.0.1:8787/healthz
-```
-
-若使用**系统级**单元（无登录用户的无头机器），安装到 `/etc/systemd/system/`，
-把 `User=` 设为拥有 USB 设备的账户；如需共享目录，可添加
-`Environment=E1CTL_AUDIO_DIR=/var/lib/e1ctl/audio`。
-
-若只想在开机时同步一次而不常驻服务，把 `ExecStart` 替换为
-`/usr/bin/e1ctl sync`，并使用定时器或 `Type=oneshot`。
-
-### 2.5 网络与暴露
+### 2.4 网络与暴露
 
 - API **默认绑定回环地址**。非回环绑定在未设置 `server.auth_token` 时会拒绝启动；
   非回环客户端之后必须发送 `Authorization: Bearer <token>`。
@@ -163,24 +115,18 @@ curl -s http://127.0.0.1:8787/healthz
   开关：`adb connect` 是在局域网上以 root 权限明文通信，因此默认关闭，
   `pen.allow` 可以把它限制为已知的序列号。
 
-### 2.6 Omarchy shell 插件
+### 2.5 Omarchy shell 插件
 
 `omarchy/taweili.e1ctl` 是一个 [Omarchy](https://github.com/basecamp/omarchy)
 shell 插件：栏上的小部件，以及以录音为主的面板。它只与 e1ctl 的**回环** HTTP
 API 通信，因此不需要额外暴露，也绝不以 root 身份运行。
 
-前提条件：`/usr/bin/e1ctl` 上是 e1ctl 0.2.0 或更新版本（`make install`）、
-2.4 中的用户服务正在运行（`systemctl --user enable --now e1ctl`），以及 `curl`。
-如果使用随附的单元，请先修正其沙箱，使其能够写入 `~/.local/share/e1ctl` ——
-见 2.4。
+前提条件：`/usr/bin/e1ctl` 上是 e1ctl 0.2.0 或更新版本（`sudo make install`）、
+用户服务正在运行，以及 `curl` —— 见
+[QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 9 步。如果使用随附的单元，请先修正
+其沙箱，使其能够写入 `~/.local/share/e1ctl`。
 
-```sh
-omarchy/install-plugin.sh              # 复制到 ~/.config/omarchy/plugins 并加入对应的栏区块
-omarchy/install-plugin.sh --no-layout  # 仅安装
-make install-plugin                    # 等同于第一种形式
-omarchy restart shell                  # Quickshell 会缓存 QML；重新加载以编译新代码
-omarchy plugin validate ~/.config/omarchy/plugins/taweili.e1ctl
-```
+安装见 [QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 9 步。
 
 栏上显示一个磁带图标（`󰧔`）：服务停止时变暗，同步时以 `i/N` 旋转；电量、时钟和
 WiFi 显示在工具提示中。面板包含电量环、一键**同步**、筛选标签、按天分组的录音
@@ -326,26 +272,7 @@ e1ctl programs uninstall clock
 
 ---
 
-## 5. 首次同步演示
-
-1. 完成 1.3 和 2.2，然后运行 `e1ctl detect` 和 `e1ctl status`。
-2. `e1ctl list` 查看笔上有哪些录音。
-3. `e1ctl sync --dry-run` 先看计划，不实际拷贝。
-4. `e1ctl sync` 正式同步。
-
-笔在**首次连接**时已存在的录音会被标记为 `before`，不会自动拷贝，因此新接手的
-笔不会产生意外的历史积压。用 `e1ctl pull <id>` 主动拷一条；此后每次 `e1ctl sync`
-只拷贝新增内容。
-
-文件落在 `<audio_dir>/<device_name>/yyyy-MM/<basename>.wav`；如果笔生成了降噪
-副本，会以 `<stem>.mp3` 放在旁边。备忘（`recordType 7`）在笔上只保留降噪 mp3 ——
-没有 wav —— 因此 e1ctl 把该 mp3 作为录音本身拷贝。每次拷贝都先写入 `.part`，
-完成后才改名为正式文件名，因此拔线不会留下以正式文件名命名的截断文件。已存在
-且大小相同的文件会跳过，因此重复运行是幂等的。
-
----
-
-## 6. CLI
+## 5. CLI
 
 ```
 e1ctl detect                     # 列出通过 adb 发现的 E1 设备
@@ -366,7 +293,7 @@ e1ctl version
 
 ---
 
-## 7. HTTP API
+## 6. HTTP API
 
 采用 Go 1.22 的模式路由，没有框架。
 
@@ -408,7 +335,7 @@ curl -sN http://127.0.0.1:8787/v1/events
 
 ---
 
-## 8. 桌面 GUI（e1gui）
+## 7. 桌面 GUI（e1gui）
 
 `e1gui` 是同一引擎的桌面前端，使用
 [go-gui](https://github.com/go-gui-org/go-gui) 构建。一个无 CGO 的 Go 二进制
@@ -416,66 +343,12 @@ curl -sN http://127.0.0.1:8787/v1/events
 否则在同一进程内启动引擎并监听 `server.addr`。运行它不需要 root/管理员权限，
 也不需要 systemd 单元。
 
-### 8.1 构建
+构建与运行见 [QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 8 步。在 Linux 上，
+二进制在运行时才打开 X11/Wayland，而不是链接它们：`GOGUI_WAYLAND=0` 在 Wayland
+桌面上强制使用 X11，`GOGUI_RENDERER=soft` 在没有可用 GPU 上下文时使用 CPU 渲染器。
+Windows 版本也会自动回退到软件渲染器，或遵循 `GOGUI_RENDERER=soft`。
 
-只需要 Go 1.26+ 工具链来构建；两个目标都是 `CGO_ENABLED=0`，可从任意机器交叉
-编译：
-
-```sh
-make gui            # ./e1gui      (linux/amd64)
-make gui-windows    # ./e1gui.exe  (windows/amd64，GUI 子系统)
-make gui-package    # 两者
-./e1gui --version
-```
-
-在 Linux 上，二进制在运行时才打开 X11/Wayland，而不是链接它们：
-`GOGUI_WAYLAND=0` 在 Wayland 桌面上强制使用 X11，`GOGUI_RENDERER=soft` 在没有
-可用 GPU 上下文时使用 CPU 渲染器。Windows 版本也会自动回退到软件渲染器，或
-遵循 `GOGUI_RENDERER=soft`。
-
-### 8.2 在 Linux 上运行
-
-启动时会检查前置条件，并显示缺少的设置项：
-
-1. **adb** —— 安装 Android platform-tools 并把 `adb` 加入 `PATH`：
-   `sudo pacman -S android-tools`（Arch/Omarchy）、`sudo apt install
-   android-tools-adb`（Debian/Ubuntu）或 `sudo dnf install android-tools`。
-2. **USB 访问** —— 安装 2.2 中的 udev 规则（Arch/Omarchy 用 `adbusers`；
-   Debian/Ubuntu 用 `adb` 组），重新加载 udev 并重新插拔笔。
-3. **图形会话** —— X11 或 Wayland；GL 不可用时回退到 `GOGUI_RENDERER=soft`。
-
-然后启动：
-
-```sh
-./e1gui                                 # 连接 e1ctl serve，否则启动内嵌引擎
-./e1gui --connect http://host:8787      # 连接指定服务器
-./e1gui --config ~/.config/e1ctl/config.yaml
-```
-
-如果 `server.addr`（默认 `127.0.0.1:8787`）被占用，内嵌引擎会选择另一个回环端口，
-并在**高级**面板中显示实际 URL。第二次启动会打印 `e1gui is already running`
-并退出；第一个实例拥有引擎和状态库。从托盘菜单退出 —— 开启最小化到托盘时，
-关闭窗口只会隐藏到托盘。
-
-### 8.3 在 Windows 上运行
-
-把 `e1gui.exe` 复制到电脑（在 Windows 上构建，或用 `make gui-windows` 交叉编译），
-然后准备录音笔：
-
-1. 安装 Google 的 **platform-tools**，把 `adb.exe` 加入 `PATH`，或把
-   `E1CTL_ADB_PATH` 指向它（例如
-   `E1CTL_ADB_PATH=C:\platform-tools\adb.exe`）。
-2. 在笔上开启 adb（1.3）并插入电脑。
-3. 用 [zadig](https://zadig.akeo.ie/) 给录音笔的 **ADB Interface**
-   （USB `VID_2207&PID_0011`）安装 WinUSB 驱动：*Options → List All Devices*，
-   选择 E1 的 ADB Interface，把驱动替换为 **WinUSB**。这个一次性步骤需要管理员
-   权限，应用本身无法完成。
-4. 启动 `e1gui.exe`。
-
-双击即可；`-H=windowsgui` 表示不打开控制台窗口（若构建时未加该参数，窗口后面
-会弹出终端）。单实例规则同样适用。
-
-### 8.4 路径与配置
+### 7.1 路径与配置
 
 `e1gui` 读取与 `e1ctl` 相同的配置（3.1）；只有各用户默认路径不同：
 
@@ -487,14 +360,16 @@ make gui-package    # 两者
 
 可用 `--config`、`E1CTL_CONFIG`、`E1CTL_STORE_PATH`、`E1CTL_AUDIO_DIR` 以及
 3.2 中的其他 `E1CTL_*` 变量覆盖。界面偏好（语言 中文 / English、主题、最小化到
-托盘、筛选）由 go-gui 单独存储在应用 ID `e1gui` 之下。
+托盘、筛选）由 go-gui 单独存储在应用 ID `e1gui` 之下。界面字体按平台选择
+（Linux 上为 Noto Sans CJK SC，Windows 上为 Microsoft YaHei，macOS 上为
+PingFang SC）；见 `docs/e1gui.md`。
 
-### 8.5 故障排查
+### 7.2 故障排查
 
 | 症状 | 处理 |
 |---|---|
 | 设置检查显示 **安装 adb** | 安装 platform-tools；检查 `PATH` 或 `E1CTL_ADB_PATH` |
-| USB 项一直为红色 / `adb devices` 为空 | Linux：安装 udev 规则并加入用户组（2.2）；Windows：用 zadig 安装 WinUSB 驱动 |
+| USB 项一直为红色 / `adb devices` 为空 | Linux：安装 udev 规则并加入用户组（[QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 4 步）；Windows：用 zadig 安装 WinUSB 驱动 |
 | 黑窗或 `ErrNoGPUContext` | `GOGUI_RENDERER=soft ./e1gui` |
 | Wayland 下渲染异常 | `GOGUI_WAYLAND=0 ./e1gui` |
 | `e1gui is already running` | 已有一个实例拥有引擎；使用它，或从托盘退出 |
@@ -504,7 +379,7 @@ make gui-package    # 两者
 
 ---
 
-## 9. 从 macOS 应用复刻的行为
+## 8. 从 macOS 应用复刻的行为
 
 | 行为 | 细节 |
 |---|---|
@@ -519,7 +394,7 @@ make gui-package    # 两者
 | 笔端程序 | 时钟脚本和钩子按 MD5 比较；上传器按日志中的版本号比较 |
 | 上传器通知 | 已拷贝的路径追加到 `/userdata/e1wifi/state/uploaded` |
 
-## 10. 安全说明
+## 9. 安全说明
 
 - **不对设备提供的字符串做 shell 拼接。** 来自数据库的路径会先校验（必须是绝对
   路径、位于 `/mnt/sdcard` 或 `/userdata` 下、不含 `..`、不含 shell 元字符），
@@ -529,17 +404,17 @@ make gui-package    # 两者
 - **回环优先。** 非回环绑定必须有令牌，且 API 是明文 HTTP。
 - **文件系统安全。** 音频目录以 `0755` 创建；失败或取消时会删除 `.part` 文件。
 
-## 11. 状态
+## 10. 状态
 
 SQLite 位于 `~/.local/share/e1ctl/e1.db`（纯 Go 驱动，WAL 模式）：已知设备、
 录音及其本地路径和状态、任务，以及每设备的 `handled` / `before` / `clock_off`
 集合。崩溃后重新运行不会重复文件或重复拷贝。
 
-## 12. 故障排查
+## 11. 故障排查
 
 | 症状 | 原因 / 处理 |
 |---|---|
-| `adb lists no device` | 未安装 adb；笔仍处于仅 MTP 模式（1.3）；未安装 udev 规则（2.2）；重启 adb 守护进程 |
+| `adb lists no device` | 未安装 adb；笔仍处于仅 MTP 模式（1.2）；未安装 udev 规则（2.2）；重启 adb 守护进程 |
 | `unauthorized` | 解锁笔并接受本机密钥 |
 | `none is an RK3308 with E1-DATA.db` | 该序列号不是 E1，或笔的数据库缺失 |
 | `clock: unknown` | 未安装 `/userdata/e1sync` —— 运行 `e1ctl programs install clock` |
@@ -547,7 +422,7 @@ SQLite 位于 `~/.local/share/e1ctl/e1.db`（纯 Go 驱动，WAL 模式）：已
 | 某条录音被跳过 | 仍在录制（`duration 0`）、太短、修改时间不足 60 秒，或首次出现时被标记为 `before` |
 | 拷贝中途停止 | `.part` 文件已删除；重新运行 `e1ctl sync` |
 
-## 13. 构建与测试
+## 12. 构建与测试
 
 笔端上传器源码以 vendor 形式放在 `pen/e1wifi`（来自
 [yinloo](https://github.com/seabird000/yinloo)，MIT；见
@@ -588,7 +463,7 @@ BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # 重新生成 fix
 测试驱动一个**假 adb** shell 脚本（`testdata/fakeadb/`），它根据 fixtures 应答探测
 和组件命令，外加一个合成的 `E1-DATA.db`；不需要真实硬件。
 
-## 14. 许可证
+## 13. 许可证
 
 **GPL-3.0-or-later** —— 见 `LICENSE`。每个 Go 源文件都带有
 `SPDX-License-Identifier: GPL-3.0-or-later` 行。
@@ -598,7 +473,7 @@ BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # 重新生成 fix
 保留 MIT 条款（`internal/assets/*.sh`，以及由 `yinloo/pen/e1wifi` 构建的
 `e1wifi-arm64` 二进制）。完整声明见 `THIRD_PARTY_LICENSES.md`。
 
-## 15. 代码结构
+## 14. 代码结构
 
 ```
 cmd/e1ctl/            CLI 与 HTTP 服务入口

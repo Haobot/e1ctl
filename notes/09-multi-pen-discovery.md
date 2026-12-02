@@ -317,7 +317,7 @@ response? No — the job needs it (see §4.6).
 - `_e1pen._tcp` reveals the pen's serial, model and IP to anyone on the L2
   segment. That is acceptable on a trusted LAN, like `_e1ctl._tcp`; it is not a
   secret. The API token is never published in TXT.
-- The host still refuses a non-loopback bind without a token (README §2.5), and
+- The host still refuses a non-loopback bind without a token (README §2.4), and
   the pen client still sends the bearer token.
 - The pen must reach the host's API port; the host firewall must allow it
   (live finding from note 08 §12: `ufw` blocked 8787).

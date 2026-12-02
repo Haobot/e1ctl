@@ -1,12 +1,15 @@
 # e1ctl
 
 > Other languages: [中文](README.zh-CN.md)
+>
+> **New here?** Follow the [quick start](QUICKSTART.md) to get a recording off
+> your pen; this file is the reference.
 
 A single Go program that controls a **Sogou E1** recorder over **USB (adb)**.
 It runs as a CLI for a human on a headless box, as a local HTTP server so Home
 Assistant, a sync daemon or a web UI can drive the same operations, and as a
 cross-platform desktop GUI (`e1gui`) on Linux and Windows — see
-[8](#8-desktop-gui-e1gui).
+[7](#7-desktop-guie1gui).
 
 Scope is USB/adb only. WiFi mailbox management (OSS credentials, heartbeat) is
 deliberately out of scope; the pen-side WiFi *uploader* can still be installed
@@ -50,16 +53,7 @@ adb devices -l
 A device that shows up as `unauthorized` needs the pen's screen unlocked to
 accept the host's RSA key.
 
-### 1.3 Preparing the pen
-
-1. Enable adb on the device:
-   **通用设置 → 关于本机 → 连续点「MAC 地址」→ 开发者模式 → 基本设置 → adb**.
-2. Keep the pen charged; a recording while the battery is low is not interrupted
-   by `e1ctl`, but the pen's own WiFi uploader skips uploads below 15 %.
-3. The pen suspends to RAM a few minutes after the screen goes dark. A sync that
-   starts while it is asleep may see stale data; wake it with the power button.
-
-### 1.4 Device-side layout used by e1ctl
+### 1.3 Device-side layout used by e1ctl
 
 | Path | Use |
 |---|---|
@@ -80,44 +74,23 @@ never writes to a recording or to the database.
 
 ### 2.1 Requirements
 
-- Linux with `adb` on `PATH` (or set `adb_path`).
+- Linux with `adb` on `PATH` (or set `adb_path`); Windows for `e1gui`.
 - A Go 1.26+ toolchain only for **building**; the resulting binary is static and
   has no runtime dependencies.
-- A user account that may open the USB device (see 2.2). **Do not run as root.**
+- A user account that may open the USB device. **Do not run as root.**
 
-Install adb:
-
-| Distro | Command |
-|---|---|
-| Debian / Ubuntu | `sudo apt install android-tools-adb` |
-| Fedora | `sudo dnf install android-tools` |
-| Arch / Omarchy | `sudo pacman -S android-tools` |
+Install adb and grant USB access with the steps in
+[QUICKSTART.md](QUICKSTART.md) §3–4.
 
 ### 2.2 USB permissions (udev)
 
-Without a rule, only root can open the pen. The rule that ships in this repo
-matches the whole Rockchip vendor (`2207`), so it covers both USB modes in 1.2:
-
-```sh
-sudo install -Dm644 systemd/99-e1-adb.rules /etc/udev/rules.d/99-e1-adb.rules
-sudo udevadm control --reload
-sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=2207
-```
-
-Then unplug and replug the pen. The rule grants group `adbusers` (Arch/Omarchy)
-access; on Debian/Ubuntu, change `GROUP="adbusers"` to `GROUP="adb"` and make
-sure your user is in that group (`usermod -aG adb $USER`, then re-login).
-
-Verify:
-
-```sh
-ls -l /dev/bus/usb/001/$(cat /sys/bus/usb/devices/1-8/devnum)   # should be group-writable
-groups | tr ' ' '\n' | grep -E 'adbusers|^adb$'
-adb devices -l                                                  # should list the pen
-```
+The rule that ships in `systemd/99-e1-adb.rules` matches the whole Rockchip
+vendor (`2207`), so it covers both USB modes in 1.2. It grants group `adbusers`
+(Arch/Omarchy) access; on Debian/Ubuntu, use group `adb`. Install and verify it
+with [QUICKSTART.md](QUICKSTART.md) §4.
 
 If `e1ctl` reports *"adb lists no device"*, the cause is one of: adb not
-installed, the pen in MTP-only mode (1.3), a missing udev rule, or the adb
+installed, the pen in MTP-only mode (1.2), a missing udev rule, or the adb
 daemon needing a restart (`adb kill-server && adb start-server`).
 
 ### 2.3 Host layout
@@ -131,30 +104,7 @@ daemon needing a restart (`adb kill-server && adb start-server`).
 Override the state/audio roots with `E1CTL_STORE_PATH` / `E1CTL_AUDIO_DIR` (see
 3.2), and the config file with `--config` or `E1CTL_CONFIG`.
 
-### 2.4 Running as a service (systemd)
-
-A user unit ships in `systemd/e1ctl.service`. It serves the HTTP API on
-`127.0.0.1:8787`, runs as your user, and writes only to the audio dir and the
-state dir:
-
-```sh
-mkdir -p ~/.config/systemd/user
-install -m644 systemd/e1ctl.service ~/.config/systemd/user/e1ctl.service
-systemctl --user daemon-reload
-systemctl --user enable --now e1ctl
-systemctl --user status e1ctl
-curl -s http://127.0.0.1:8787/healthz
-```
-
-For a **system** unit (headless box with no logged-in user), install to
-`/etc/systemd/system/`, set `User=` to the account that owns the USB device, and
-add `Environment=E1CTL_AUDIO_DIR=/var/lib/e1ctl/audio` if you want a shared
-folder.
-
-To sync once at boot instead of serving, replace `ExecStart` with
-`/usr/bin/e1ctl sync` and use a timer or `Type=oneshot`.
-
-### 2.5 Network and exposure
+### 2.4 Network and exposure
 
 - The API binds **loopback by default**. A non-loopback bind refuses to start
   unless `server.auth_token` is set; non-loopback clients must then send
@@ -174,25 +124,19 @@ To sync once at boot instead of serving, replace `ExecStart` with
   `pen.auto_connect` is a separate switch: `adb connect` is unencrypted root on
   the LAN, so it defaults off and `pen.allow` can restrict it to known serials.
 
-### 2.6 Omarchy shell plugin
+### 2.5 Omarchy shell plugin
 
 `omarchy/taweili.e1ctl` is an [Omarchy](https://github.com/basecamp/omarchy)
 shell plugin: a bar widget plus a recordings-first panel for the pen. It talks
 only to e1ctl's **loopback** HTTP API, so it needs no extra exposure and never
 runs as root.
 
-Requirements: e1ctl 0.2.0 or newer at `/usr/bin/e1ctl` (`make install`), the
-user service from 2.4 running (`systemctl --user enable --now e1ctl`), and
-`curl`. If the shipped unit is used, fix its sandbox first so it can write
-`~/.local/share/e1ctl` — see 2.4.
+Requirements: e1ctl 0.2.0 or newer at `/usr/bin/e1ctl` (`sudo make install`),
+the user service running, and `curl` — see
+[QUICKSTART.md](QUICKSTART.md) §9. If the shipped unit is used, fix its sandbox
+first so it can write `~/.local/share/e1ctl`.
 
-```sh
-omarchy/install-plugin.sh              # copy to ~/.config/omarchy/plugins + add to the right bar section
-omarchy/install-plugin.sh --no-layout  # install only
-make install-plugin                    # same as the first form
-omarchy restart shell                   # Quickshell caches QML; reload so the new code is compiled
-omarchy plugin validate ~/.config/omarchy/plugins/taweili.e1ctl
-```
+Install it with [QUICKSTART.md](QUICKSTART.md) §9.
 
 The bar shows a single cassette glyph (`󰧔`) that dims when the service is
 down and spins with `i/N` during a sync; battery, clock and WiFi live in the
@@ -345,29 +289,7 @@ false` to turn this off.
 
 ---
 
-## 5. First sync walkthrough
-
-1. Finish 1.3 and 2.2, then `e1ctl detect` and `e1ctl status`.
-2. `e1ctl list` to see what is on the pen.
-3. `e1ctl sync --dry-run` to see the plan without copying.
-4. `e1ctl sync` for real.
-
-Recordings already on the pen at its **first connection** are marked `before`
-and are not auto-copied, so a newly adopted pen does not produce a surprise
-backlog. Take one deliberately with `e1ctl pull <id>`; from then on every
-`e1ctl sync` copies only what is new.
-
-Files land in `<audio_dir>/<device_name>/yyyy-MM/<basename>.wav`, with the
-denoised copy beside it as `<stem>.mp3` when the pen made one. A 备忘
-(`recordType 7`) keeps only its denoised mp3 on the pen — there is no wav — so
-e1ctl copies that mp3 as the recording itself. Every copy is
-written to `.part` and renamed only when complete, so an unplugged cable never
-leaves a truncated file under its real name. A file already present with the
-same size is left alone, which makes re-runs idempotent.
-
----
-
-## 6. CLI
+## 5. CLI
 
 ```
 e1ctl detect                     # list E1 devices found over adb
@@ -388,7 +310,7 @@ Exit codes: `0` ok, `1` operational error (no device, adb missing), `2` usage.
 
 ---
 
-## 7. HTTP API
+## 6. HTTP API
 
 Go 1.22 pattern routing, no framework.
 
@@ -431,7 +353,7 @@ connection. A second `POST /v1/sync` for the same pen is refused with 409.
 
 ---
 
-## 8. Desktop GUI (e1gui)
+## 7. Desktop GUI (e1gui)
 
 `e1gui` is a desktop front end for the same engine, built with
 [go-gui](https://github.com/go-gui-org/go-gui). One CGO-free Go binary runs on
@@ -439,71 +361,13 @@ Linux and Windows. It attaches to an already-running `e1ctl serve` when there
 is one, otherwise it starts the engine in-process on `server.addr`. Running it
 needs no root/admin privileges and no systemd unit.
 
-### 8.1 Build
+Build and run it with [QUICKSTART.md](QUICKSTART.md) §8. On Linux the binary
+opens X11/Wayland at run time instead of linking them: `GOGUI_WAYLAND=0` forces
+X11 on a Wayland desktop and `GOGUI_RENDERER=soft` uses the CPU renderer when no
+GPU context is available. The Windows build also falls back to the software
+renderer automatically, or honours `GOGUI_RENDERER=soft`.
 
-A Go 1.26+ toolchain is needed only to build; both targets are
-`CGO_ENABLED=0`, so they cross-compile from any machine:
-
-```sh
-make gui            # ./e1gui      (linux/amd64)
-make gui-windows    # ./e1gui.exe  (windows/amd64, GUI subsystem)
-make gui-package    # both
-./e1gui --version
-```
-
-On Linux the binary opens X11/Wayland at run time instead of linking them:
-`GOGUI_WAYLAND=0` forces X11 on a Wayland desktop and `GOGUI_RENDERER=soft`
-uses the CPU renderer when no GPU context is available. The Windows build also
-falls back to the software renderer automatically, or honours
-`GOGUI_RENDERER=soft`.
-
-### 8.2 Run on Linux
-
-At startup it checks the prerequisites and shows the setup state for anything
-missing:
-
-1. **adb** — install Android platform-tools and put `adb` on `PATH`:
-   `sudo pacman -S android-tools` (Arch/Omarchy), `sudo apt install
-   android-tools-adb` (Debian/Ubuntu) or `sudo dnf install android-tools`.
-2. **USB access** — install the udev rule from 2.2 (`adbusers`; Debian/Ubuntu
-   uses group `adb`), reload udev and replug the pen.
-3. **A graphical session** — X11 or Wayland, with `GOGUI_RENDERER=soft` as the
-   fallback when GL is unavailable.
-
-Then start it:
-
-```sh
-./e1gui                                 # attach to e1ctl serve, else start embedded
-./e1gui --connect http://host:8787      # attach to a specific server
-./e1gui --config ~/.config/e1ctl/config.yaml
-```
-
-If `server.addr` (default `127.0.0.1:8787`) is busy, the embedded engine picks
-another loopback port and shows the actual URL in **Advanced**. A second launch
-prints `e1gui is already running` and exits; the first instance owns the engine
-and the store. Quit from the tray menu — closing the window hides to the tray
-when minimize-to-tray is on.
-
-### 8.3 Run on Windows
-
-Copy `e1gui.exe` to the PC (build it there, or cross-build with
-`make gui-windows`), then prepare the recorder:
-
-1. Install Google's **platform-tools** and put `adb.exe` on `PATH`, or point
-   `E1CTL_ADB_PATH` at it (for example
-   `E1CTL_ADB_PATH=C:\platform-tools\adb.exe`).
-2. Enable adb on the pen (1.3) and plug it in.
-3. Give the recorder's **ADB Interface** (USB `VID_2207&PID_0011`) a WinUSB
-   driver with [zadig](https://zadig.akeo.ie/): *Options → List All Devices*,
-   select the E1's ADB Interface and replace its driver with **WinUSB**. This
-   one-time step needs administrator rights and cannot be done by the app.
-4. Start `e1gui.exe`.
-
-Double-clicking is enough; `-H=windowsgui` means no console window is opened
-(a build without that flag pops a terminal behind the window). The same
-single-instance rule applies.
-
-### 8.4 Paths and configuration
+### 7.1 Paths and configuration
 
 `e1gui` reads the same configuration as `e1ctl` (3.1); only the per-user
 defaults differ:
@@ -521,12 +385,12 @@ by go-gui under the app id `e1gui`. The UI font is chosen per platform (Noto
 Sans CJK SC on Linux, Microsoft YaHei on Windows, PingFang SC on macOS); see
 `docs/e1gui.md`.
 
-### 8.5 Troubleshooting
+### 7.2 Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | Setup shows **安装 adb** | install platform-tools; check `PATH` or `E1CTL_ADB_PATH` |
-| USB step stays red / `adb devices` is empty | Linux: udev rule and group (2.2); Windows: zadig WinUSB driver |
+| USB step stays red / `adb devices` is empty | Linux: udev rule and group ([QUICKSTART.md](QUICKSTART.md) §4); Windows: zadig WinUSB driver |
 | black window or `ErrNoGPUContext` | `GOGUI_RENDERER=soft ./e1gui` |
 | rendering problems on Wayland | `GOGUI_WAYLAND=0 ./e1gui` |
 | `e1gui is already running` | an instance already owns the engine; use it or quit it from the tray |
@@ -537,7 +401,7 @@ The design and implementation notes live in `notes/14-e1gui-design.md` and
 
 ---
 
-## 9. Behaviour reproduced from the macOS app
+## 8. Behaviour reproduced from the macOS app
 
 | Behaviour | Detail |
 |---|---|
@@ -552,7 +416,7 @@ The design and implementation notes live in `notes/14-e1gui-design.md` and
 | Pen programs | clock script and hook by MD5; uploader by version from its log |
 | Uploader notice | copied paths are appended to `/userdata/e1wifi/state/uploaded` |
 
-## 10. Security notes
+## 9. Security notes
 
 - **No shell interpolation of device-supplied strings.** Paths from the
   database are validated (absolute, under `/mnt/sdcard` or `/userdata`, no
@@ -566,18 +430,18 @@ The design and implementation notes live in `notes/14-e1gui-design.md` and
 - **Filesystem safety.** The audio dir is created `0755`; `.part` files are
   removed on failure or cancellation.
 
-## 11. State
+## 10. State
 
 SQLite at `~/.local/share/e1ctl/e1.db` (pure-Go driver, WAL mode): known
 devices, recordings with their local path and status, jobs, and the per-device
 `handled` / `before` / `clock_off` sets. Re-running after a crash does not
 duplicate files or re-copy.
 
-## 12. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
-| `adb lists no device` | adb missing; pen still MTP-only (1.3); udev rule not installed (2.2); restart the adb daemon |
+| `adb lists no device` | adb missing; pen still MTP-only (1.2); udev rule not installed (2.2); restart the adb daemon |
 | `unauthorized` | unlock the pen and accept the host key |
 | `none is an RK3308 with E1-DATA.db` | the serial is not an E1, or the pen's database is missing |
 | `clock: unknown` | `/userdata/e1sync` not installed — run `e1ctl programs install clock` |
@@ -585,7 +449,7 @@ duplicate files or re-copy.
 | a recording is skipped | still recording (`duration 0`), too short, modified < 60 s ago, or marked `before` at first sight |
 | a copy stops halfway | the `.part` file is removed; re-run `e1ctl sync` |
 
-## 13. Build and test
+## 12. Build and test
 
 The pen-side uploader source is vendored at `pen/e1wifi` (from
 [yinloo](https://github.com/seabird000/yinloo), MIT; see
@@ -629,7 +493,7 @@ The tests drive a **fake adb** shell script (`testdata/fakeadb/`) that answers
 the probe and component commands from fixtures, plus a synthetic
 `E1-DATA.db`; no hardware is needed.
 
-## 14. Licence
+## 13. Licence
 
 **GPL-3.0-or-later** — see `LICENSE`. Every Go source file carries an
 `SPDX-License-Identifier: GPL-3.0-or-later` line.
@@ -640,7 +504,7 @@ those files keep their MIT terms (`internal/assets/*.sh`, the `e1wifi-arm64`
 binary built from `yinloo/pen/e1wifi`). See `THIRD_PARTY_LICENSES.md` for the
 full notices.
 
-## 15. Layout
+## 14. Layout
 ```
 cmd/e1ctl/            CLI and HTTP server entry point
 cmd/e1gui/            desktop GUI entry point (Linux + Windows)
