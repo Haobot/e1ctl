@@ -463,6 +463,24 @@ BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # 重新生成 fix
 测试驱动一个**假 adb** shell 脚本（`testdata/fakeadb/`），它根据 fixtures 应答探测
 和组件命令，外加一个合成的 `E1-DATA.db`；不需要真实硬件。
 
+### 12.1 发布
+
+`make release VERSION=x.y.z` 是发布路径：它会更新
+`internal/version/version.go` 和 `cmd/e1gui/appinfo.toml`，为 `CHANGELOG.md`
+加盖版本戳，提交，打标签 `vX.Y.Z` 并推送。标签推送会运行
+`.github/workflows/release.yml`：它校验标签与 `internal/version` 一致，构建产物
+并发布 GitHub Release。每个平台一个包，同时包含两个程序：
+
+| 产物 | 内容 |
+|---|---|
+| `e1ctl-<ver>-linux-amd64.tar.gz` | `e1ctl` + `e1gui`、`e1gui` 的 `.desktop` 条目、`install.sh`、systemd 单元、udev 规则、示例配置以及文档 |
+| `e1ctl-<ver>-windows-amd64.zip` | `e1ctl.exe` + `e1gui.exe` 以及文档 |
+| `SHA256SUMS` | 上述两个压缩包的校验和 |
+
+`make dist` 在本地把同样的产物构建到 `dist/`，用于预演。CI
+（`.github/workflows/ci.yml`）在每次推送和 PR 上运行 `gofmt`、`go vet`、
+`go test ./...` 以及一次 Windows 交叉编译。
+
 ## 13. 许可证
 
 **GPL-3.0-or-later** —— 见 `LICENSE`。每个 Go 源文件都带有

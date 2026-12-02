@@ -6,6 +6,10 @@
 BIN      := e1ctl
 SRC      := ./cmd/e1ctl
 LDFLAGS  := -s -w
+# The release version, declared once in internal/version/version.go. Override on
+# the command line (make dist VERSION=0.3.0) or by editing that file.
+VERSION  ?= $(shell sed -n 's/.*Version = "\(.*\)".*/\1/p' internal/version/version.go)
+DIST     := dist
 ASSETS   := internal/assets
 # Pen-side source for the uploader. The vendored copy is used by default;
 # set PEN_DIR to a yinloo checkout (https://github.com/seabird000/yinloo)
@@ -14,7 +18,7 @@ PEN_DIR        ?=
 PEN_SRC        ?= $(if $(PEN_DIR),$(PEN_DIR)/e1wifi,./pen/e1wifi)
 ASSET_UPLOADER := $(ASSETS)/e1wifi-arm64
 
-.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build gui gui-windows gui-package
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build gui gui-windows gui-package dist dist-clean release
 
 all: build
 
@@ -82,7 +86,7 @@ install-plugin:
 	./omarchy/install-plugin.sh
 
 # e1gui — the desktop front end. Both targets are CGO-free.
-GUI_LDFLAGS := -s -w -X main.version=$(shell git describe --tags --always 2>/dev/null || echo dev)
+GUI_LDFLAGS := -s -w -X main.version=$(VERSION)
 
 gui:
 	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS)" -o e1gui ./cmd/e1gui
@@ -91,3 +95,49 @@ gui-windows:
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS) -H=windowsgui" -o e1gui.exe ./cmd/e1gui
 
 gui-package: gui gui-windows
+
+# dist builds one combined package per platform into dist/ — e1ctl and e1gui
+# together — and writes dist/SHA256SUMS. This is what
+# .github/workflows/release.yml runs after a tag push.
+dist: dist-clean
+	mkdir -p $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/bin
+	mkdir -p $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/share/applications
+	mkdir -p $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/lib/systemd/user
+	mkdir -p $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/udev/rules.d
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/bin/e1ctl ./cmd/e1ctl
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS)" -o $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/bin/e1gui ./cmd/e1gui
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o $(DIST)/stage/e1ctl.exe ./cmd/e1ctl
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(GUI_LDFLAGS) -H=windowsgui" -o $(DIST)/stage/e1gui.exe ./cmd/e1gui
+	cp packaging/e1gui.desktop $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/share/applications/e1gui.desktop
+	cp systemd/e1ctl.service $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/lib/systemd/user/e1ctl.service
+	cp systemd/99-e1-adb.rules $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/udev/rules.d/99-e1-adb.rules
+	cp LICENSE README.md README.zh-CN.md QUICKSTART.md QUICKSTART.zh-CN.md CHANGELOG.md config.example.yaml $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/
+	cp packaging/install.sh $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/install.sh
+	chmod 755 $(DIST)/stage/e1ctl-$(VERSION)-linux-amd64/install.sh
+	tar -C $(DIST)/stage -czf $(DIST)/e1ctl-$(VERSION)-linux-amd64.tar.gz e1ctl-$(VERSION)-linux-amd64
+	cp LICENSE README.md README.zh-CN.md QUICKSTART.md QUICKSTART.zh-CN.md CHANGELOG.md config.example.yaml $(DIST)/stage/
+	(cd $(DIST)/stage && zip -q -r ../e1ctl-$(VERSION)-windows-amd64.zip e1ctl.exe e1gui.exe LICENSE README.md README.zh-CN.md QUICKSTART.md QUICKSTART.zh-CN.md CHANGELOG.md config.example.yaml)
+	cd $(DIST) && sha256sum ./*.tar.gz ./*.zip > SHA256SUMS
+	rm -rf $(DIST)/stage
+	@ls -l $(DIST)
+
+dist-clean:
+	rm -rf $(DIST)
+
+# release cuts a version: bump the declared version, stamp the changelog,
+# commit, tag and push. The tag push runs the release workflow, which builds the
+# artifacts and publishes the GitHub release.
+release:
+	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z" >&2; exit 2; }
+	@git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null && { echo "tag v$(VERSION) already exists" >&2; exit 1; } || true
+	@test -z "$$(git status --porcelain)" || { echo "working tree is not clean; commit or stash first" >&2; exit 1; }
+	sed -i 's/Version = "[^"]*"/Version = "$(VERSION)"/' internal/version/version.go
+	sed -i 's/^version = "[^"]*"/version = "$(VERSION)"/' cmd/e1gui/appinfo.toml
+	awk -v ver="$(VERSION)" -v date="$(shell date +%Y-%m-%d)" '!done && /^## \[Unreleased\]/ { print "## [Unreleased]"; print ""; print "## [" ver "] - " date; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.md.tmp
+	mv CHANGELOG.md.tmp CHANGELOG.md
+	git add internal/version/version.go cmd/e1gui/appinfo.toml CHANGELOG.md
+	git commit -m "release: $(VERSION)"
+	git tag -a "v$(VERSION)" -m "e1ctl $(VERSION)"
+	git push
+	git push --tags
+	@echo "released v$(VERSION); the tag push runs the release workflow"

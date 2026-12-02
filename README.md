@@ -493,6 +493,25 @@ The tests drive a **fake adb** shell script (`testdata/fakeadb/`) that answers
 the probe and component commands from fixtures, plus a synthetic
 `E1-DATA.db`; no hardware is needed.
 
+### 12.1 Releases
+
+`make release VERSION=x.y.z` is the release path: it bumps
+`internal/version/version.go` and `cmd/e1gui/appinfo.toml`, stamps
+`CHANGELOG.md`, commits, tags `vX.Y.Z` and pushes. The tag push runs
+`.github/workflows/release.yml`, which checks the tag against
+`internal/version`, builds the artifacts and publishes the GitHub release. One
+package per platform carries both programs:
+
+| Artifact | Contents |
+|---|---|
+| `e1ctl-<ver>-linux-amd64.tar.gz` | `e1ctl` + `e1gui`, the `e1gui` `.desktop` entry, an `install.sh`, the systemd unit, the udev rule, the example config and the docs |
+| `e1ctl-<ver>-windows-amd64.zip` | `e1ctl.exe` + `e1gui.exe` and the docs |
+| `SHA256SUMS` | checksums of both archives |
+
+`make dist` builds the same artifacts locally into `dist/` for a rehearsal.
+CI (`.github/workflows/ci.yml`) runs `gofmt`, `go vet`, `go test ./...` and a
+Windows cross-compile on every push and pull request.
+
 ## 13. Licence
 
 **GPL-3.0-or-later** — see `LICENSE`. Every Go source file carries an

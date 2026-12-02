@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=E1 Recorder
+Comment=Sync and browse Sogou E1 recordings
+Exec=e1gui
+Icon=e1gui
+Terminal=false
+Categories=Utility;

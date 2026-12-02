@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The tag is the release contract: it must name the version the binary
+      # reports. A mismatch means the version files were not bumped.
+      - name: Check the tag matches internal/version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          got=${TAG#v}
+          want=$(sed -n 's/.*Version = "\(.*\)".*/\1/p' internal/version/version.go)
+          echo "tag=$got internal/version=$want"
+          [ "$got" = "$want" ] || { echo "::error::tag $got does not match internal/version $want"; exit 1; }
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build artifacts
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make dist VERSION="${TAG#v}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: dist/
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-assets
+          path: dist
+
+      # The CHANGELOG section for this tag is the release body. If the tag has
+      # no section, point at the changelog rather than ship an empty body.
+      - name: Extract the changelog section
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ver=${TAG#v}
+          awk -v tag="$ver" '
+            index($0, "## [" tag "]") == 1 { f = 1; next }
+            /^## / { f = 0 }
+            f
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            printf 'See [CHANGELOG.md](https://github.com/%s/blob/main/CHANGELOG.md) for what changed in %s.\n' \
+              "$GITHUB_REPOSITORY" "$TAG" > release-notes.md
+          fi
+          cat release-notes.md
+
+      # Pinned to a commit rather than a moving tag: a tag can be moved to
+      # different code, a commit cannot.
+      - name: Publish
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: dist/*
+          body_path: release-notes.md
+          generate_release_notes: true
