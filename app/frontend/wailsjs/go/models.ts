@@ -170,6 +170,32 @@ export namespace e1 {
 
 export namespace main {
 	
+	export class AIStatus {
+	    modelDir: string;
+	    modelsReady: boolean;
+	    missingModels: number;
+	    language: string;
+	    backend: string;
+	    backendName: string;
+	    ollamaReady: boolean;
+	    deepSeekReady: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.modelDir = source["modelDir"];
+	        this.modelsReady = source["modelsReady"];
+	        this.missingModels = source["missingModels"];
+	        this.language = source["language"];
+	        this.backend = source["backend"];
+	        this.backendName = source["backendName"];
+	        this.ollamaReady = source["ollamaReady"];
+	        this.deepSeekReady = source["deepSeekReady"];
+	    }
+	}
 	export class AppInfo {
 	    version: string;
 	    audioDir: string;
@@ -203,6 +229,8 @@ export namespace main {
 	    localPath: string;
 	    status: string;
 	    timeUncertain: boolean;
+	    hasTranscript: boolean;
+	    hasSummary: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new LocalRecording(source);
@@ -219,6 +247,52 @@ export namespace main {
 	        this.localPath = source["localPath"];
 	        this.status = source["status"];
 	        this.timeUncertain = source["timeUncertain"];
+	        this.hasTranscript = source["hasTranscript"];
+	        this.hasSummary = source["hasSummary"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class NoteView {
+	    id: string;
+	    transcript: string;
+	    transcriptLang: string;
+	    // Go type: time
+	    transcriptAt: any;
+	    summary: string;
+	    summaryModel: string;
+	    // Go type: time
+	    summaryAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new NoteView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.transcript = source["transcript"];
+	        this.transcriptLang = source["transcriptLang"];
+	        this.transcriptAt = this.convertValues(source["transcriptAt"], null);
+	        this.summary = source["summary"];
+	        this.summaryModel = source["summaryModel"];
+	        this.summaryAt = this.convertValues(source["summaryAt"], null);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

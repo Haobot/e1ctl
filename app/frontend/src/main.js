@@ -43,6 +43,39 @@ const els = {
 
     logBox: $('log-box'),
     foot: $('foot-hint'),
+
+    player: $('player'),
+    playerAudio: $('player-audio'),
+    playerToggle: $('player-toggle'),
+    playerTitle: $('player-title'),
+    playerSeek: $('player-seek'),
+    playerTime: $('player-time'),
+    playerRate: $('player-rate'),
+    playerClose: $('player-close'),
+
+    renameDialog: $('rename-dialog'),
+    renameInput: $('rename-input'),
+    renameMsg: $('rename-msg'),
+    renameSave: $('rename-save'),
+    renameCancel: $('rename-cancel'),
+    renameClose: $('rename-close'),
+
+    aiDialog: $('ai-dialog'),
+    aiTitle: $('ai-title'),
+    aiModels: $('ai-models'),
+    aiBackend: $('ai-backend'),
+    aiTranscribe: $('ai-transcribe'),
+    aiSummarize: $('ai-summarize'),
+    aiFetch: $('ai-fetch'),
+    aiProgress: $('ai-progress'),
+    aiMsg: $('ai-msg'),
+    aiTranscript: $('ai-transcript'),
+    aiTranscriptMeta: $('ai-transcript-meta'),
+    aiSummary: $('ai-summary'),
+    aiSummaryMeta: $('ai-summary-meta'),
+    aiCopyTranscript: $('ai-copy-transcript'),
+    aiCopySummary: $('ai-copy-summary'),
+    aiClose: $('ai-close'),
 };
 
 // 记录已经下载到本地的路径（recordID -> {wav, mp3}）
@@ -136,6 +169,16 @@ function clockName(c) {
     }
 }
 
+// rowOps is the action column shared by a downloaded recording, wherever it is
+// listed. Playback and the AI actions all go by recording id: the player asks
+// the app for /audio?id=… and the AI results are stored per id.
+function rowOps(id, title, path) {
+    return `<button class="btn small primary" data-act="play" data-id="${esc(id)}" data-title="${esc(title)}">播放</button>
+            <button class="btn small" data-act="ai" data-id="${esc(id)}" data-title="${esc(title)}">AI</button>
+            <button class="btn small ghost" data-act="rename" data-id="${esc(id)}" data-title="${esc(title)}">重命名</button>
+            <button class="btn small ghost" data-act="reveal" data-path="${esc(path)}">目录</button>`;
+}
+
 function buildPenRow(r) {
     const title = r.title || '未命名';
     const id = r.id || (r.recordId + '');
@@ -151,16 +194,15 @@ function buildPenRow(r) {
 }
 
 function buildPenRowDone(r, id) {
-    const title = r.title || '未命名';
     const p = localPaths.get(id) || {};
+    // The library title wins: a rename is a local edit, and showing the pen's
+    // own title here would make the two lists disagree.
+    const title = p.title || r.title || '未命名';
     return ` <tr>
         <td class="c-title"><div class="tit">${esc(title)}</div><div class="sub">${fmtTime(r.created)}</div></td>
         <td class="c-dur">${fmtDur(r.durationSec)}</td>
         <td class="c-type">${typeName(r.type)}</td>
-        <td class="c-ops">
-            <button class="btn small" data-act="play" data-path="${esc(p.wav || '')}">播放</button>
-            <button class="btn small ghost" data-act="reveal" data-path="${esc(p.wav || '')}">所在目录</button>
-        </td>
+        <td class="c-ops">${rowOps(id, title, p.wav || '')}</td>
     </tr>`;
 }
 
@@ -189,16 +231,19 @@ function renderLocal(recs) {
     els.localEmpty.hidden = true;
     els.localTable.hidden = false;
     els.localBody.innerHTML = rows.map((r) => {
+        const title = r.title || '未命名';
         const st = r.status === 'copied' ? '已下载' : (r.status === 'failed' ? '失败' : '等待中');
         const cls = r.status === 'copied' ? 'ok' : (r.status === 'failed' ? 'bad' : 'wait');
+        const marks = [r.hasTranscript ? '已转写' : '', r.hasSummary ? '已总结' : '']
+            .filter(Boolean).join(' · ');
         return ` <tr>
-            <td class="c-title"><div class="tit">${esc(r.title || '未命名')}</div><div class="sub">${fmtTime(r.created)}</div></td>
+            <td class="c-title">
+                <div class="tit">${esc(title)}</div>
+                <div class="sub">${fmtTime(r.created)}${marks ? ' · ' + esc(marks) : ''}</div>
+            </td>
             <td class="c-dur">${fmtDur(r.durationSec)}</td>
             <td class="c-state"><span class="chip ${cls}">${esc(st)}</span></td>
-            <td class="c-ops">
-                <button class="btn small" data-act="play" data-path="${esc(r.localPath)}">播放</button>
-                <button class="btn small ghost" data-act="reveal" data-path="${esc(r.localPath)}">所在目录</button>
-            </td>
+            <td class="c-ops">${rowOps(r.id, title, r.localPath)}</td>
         </tr>`;
     }).join('');
 }
@@ -253,16 +298,22 @@ async function loadAll() {
         recs.forEach((r) => penCache.set(r.id || (r.recordId + ''), r));
     }
 
+    // The local list is the source of truth for what is already on this host,
+    // so fill it before the pen list decides between 下载 and the row actions.
+    if (locals) {
+        localPaths.clear();
+        locals.forEach((r) => {
+            if (r.localPath) localPaths.set(r.id, {wav: r.localPath, title: r.title});
+        });
+    }
+
     if (st && st.device) {
         renderDevice(st);
     } else {
         setConnected(false);
     }
     if (recs) renderPen(recs);
-    if (locals) {
-        locals.forEach((r) => r.localPath && localPaths.set(r.id, {wav: r.localPath}));
-        renderLocal(locals);
-    }
+    if (locals) renderLocal(locals);
     els.foot.textContent = st && st.device
         ? `可点击「立即同步」将所有新录音下载到本机`
         : '未找到录音笔，请检查 USB 连接，然后点击「刷新」';
@@ -382,11 +433,301 @@ document.addEventListener('click', async (ev) => {
     }
 
     if (act === 'play') {
-        try { await App.OpenFile(btn.dataset.path); } catch (err) { console.error(err); }
+        openPlayer(btn.dataset.id, btn.dataset.title);
+        return;
+    }
+    if (act === 'ai') {
+        openAI(btn.dataset.id, btn.dataset.title);
+        return;
+    }
+    if (act === 'rename') {
+        openRename(btn.dataset.id, btn.dataset.title);
         return;
     }
     if (act === 'reveal') {
         try { await App.Reveal(btn.dataset.path); } catch (err) { console.error(err); }
+    }
+});
+
+/* ---------- 应用内播放 ---------- */
+
+function fmtClock(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const s = Math.floor(sec);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    const p = (n) => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${p(m)}:${p(ss)}` : `${m}:${p(ss)}`;
+}
+
+function playerTime() {
+    const dur = els.playerAudio.duration;
+    els.playerTime.textContent = `${fmtClock(els.playerAudio.currentTime)} / ${fmtClock(dur)}`;
+}
+
+// openPlayer streams the recording from the app itself (/audio?id=…), so the
+// file never has to be handed to an external player to be previewed.
+function openPlayer(id, title) {
+    if (!id) return;
+    els.player.hidden = false;
+    els.playerTitle.textContent = title || '未命名';
+    els.playerTitle.title = title || '';
+    els.playerSeek.value = 0;
+    els.playerSeek.max = 0;
+    els.playerAudio.src = '/audio?id=' + encodeURIComponent(id);
+    els.playerAudio.playbackRate = Number(els.playerRate.value) || 1;
+    playerTime();
+    els.playerAudio.play().catch(() => { /* 用户可再点播放 */ });
+}
+
+function closePlayer() {
+    els.playerAudio.pause();
+    els.playerAudio.removeAttribute('src');
+    els.playerAudio.load();
+    els.player.hidden = true;
+}
+
+els.playerToggle.addEventListener('click', () => {
+    if (els.playerAudio.paused) els.playerAudio.play().catch(() => {});
+    else els.playerAudio.pause();
+});
+els.playerAudio.addEventListener('play', () => { els.playerToggle.textContent = '暂停'; });
+els.playerAudio.addEventListener('pause', () => { els.playerToggle.textContent = '播放'; });
+els.playerAudio.addEventListener('ended', () => { els.playerToggle.textContent = '播放'; });
+els.playerAudio.addEventListener('loadedmetadata', () => {
+    els.playerSeek.max = isFinite(els.playerAudio.duration) ? els.playerAudio.duration : 0;
+    playerTime();
+});
+els.playerAudio.addEventListener('timeupdate', () => {
+    if (!els.playerAudio.seeking) els.playerSeek.value = els.playerAudio.currentTime;
+    playerTime();
+});
+els.playerAudio.addEventListener('error', () => {
+    els.playerTitle.textContent = '播放失败：文件可能已被移动或删除';
+    els.playerToggle.textContent = '播放';
+});
+els.playerSeek.addEventListener('input', () => {
+    if (isFinite(els.playerAudio.duration)) els.playerAudio.currentTime = Number(els.playerSeek.value);
+    playerTime();
+});
+els.playerRate.addEventListener('change', () => {
+    els.playerAudio.playbackRate = Number(els.playerRate.value) || 1;
+});
+els.playerClose.addEventListener('click', closePlayer);
+
+/* ---------- 重命名 ---------- */
+
+let renameId = '';
+
+function renameMsg(text, isErr) {
+    if (!text) {
+        els.renameMsg.hidden = true;
+        els.renameMsg.textContent = '';
+        return;
+    }
+    els.renameMsg.hidden = false;
+    els.renameMsg.textContent = text;
+    els.renameMsg.classList.toggle('error', !!isErr);
+}
+
+function openRename(id, title) {
+    if (!id) return;
+    renameId = id;
+    els.renameInput.value = title || '';
+    renameMsg('');
+    els.renameDialog.showModal();
+    els.renameInput.focus();
+    els.renameInput.select();
+}
+
+els.renameSave.addEventListener('click', async () => {
+    const title = els.renameInput.value.trim();
+    if (!title) {
+        renameMsg('标题不能为空', true);
+        return;
+    }
+    els.renameSave.disabled = true;
+    try {
+        await App.SetRecordingTitle(renameId, title);
+        els.renameDialog.close();
+        await loadAll();
+    } catch (err) {
+        renameMsg(String(err), true);
+    } finally {
+        els.renameSave.disabled = false;
+    }
+});
+els.renameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') els.renameSave.click();
+});
+els.renameCancel.addEventListener('click', () => els.renameDialog.close());
+els.renameClose.addEventListener('click', () => els.renameDialog.close());
+
+/* ---------- AI 转写与总结 ---------- */
+
+let aiId = '';
+let aiBusy = false;
+let aiState = null;
+
+function aiMsg(text, isErr) {
+    if (!text) {
+        els.aiMsg.hidden = true;
+        els.aiMsg.textContent = '';
+        return;
+    }
+    els.aiMsg.hidden = false;
+    els.aiMsg.textContent = text;
+    els.aiMsg.classList.toggle('error', !!isErr);
+}
+
+// aiProgress is the transient "job is running" line; aiMsg is for the outcome.
+function aiProgress(text) {
+    if (!text) {
+        els.aiProgress.hidden = true;
+        els.aiProgress.textContent = '';
+        return;
+    }
+    els.aiProgress.hidden = false;
+    els.aiProgress.textContent = text;
+}
+
+// applyAIBusy keeps the three action buttons in step with whether a job is in
+// flight and with whether the speech models are already on disk.
+function applyAIBusy() {
+    els.aiTranscribe.disabled = aiBusy;
+    els.aiSummarize.disabled = aiBusy;
+    els.aiFetch.disabled = aiBusy || (aiState ? aiState.modelsReady : false);
+    if (!aiBusy) aiProgress('');
+}
+
+function renderAIStatus(st) {
+    if (!st) return;
+    aiState = st;
+    els.aiModels.textContent = st.modelsReady
+        ? `已就绪（语言 ${st.language}）`
+        : `未下载（缺少 ${st.missingModels} 个文件）`;
+    let backend;
+    if (st.backend === 'off') backend = '已关闭（ai.summary_backend: off）';
+    else if (st.backendName) backend = st.backendName;
+    else if (st.backend === 'deepseek') backend = '缺少 API key';
+    else backend = 'Ollama 未运行，且未配置 DeepSeek key';
+    els.aiBackend.textContent = backend;
+    applyAIBusy();
+}
+
+function metaTime(v) {
+    const d = new Date(v);
+    if (isNaN(d.getTime()) || d.getFullYear() < 2000) return '';
+    return fmtTime(v);
+}
+
+function renderNote(note) {
+    const t = (note && note.transcript) || '';
+    els.aiTranscript.textContent = t;
+    const tMeta = [note && note.transcriptLang, metaTime(note && note.transcriptAt)]
+        .filter(Boolean).join(' · ');
+    els.aiTranscriptMeta.textContent = t ? `${tMeta}${tMeta ? ' · ' : ''}${[...t].length} 字` : '';
+
+    const s = (note && note.summary) || '';
+    els.aiSummary.textContent = s;
+    const sMeta = [note && note.summaryModel, metaTime(note && note.summaryAt)]
+        .filter(Boolean).join(' · ');
+    els.aiSummaryMeta.textContent = s ? sMeta : '';
+}
+
+async function openAI(id, title) {
+    if (!id) return;
+    aiId = id;
+    aiBusy = false;
+    els.aiTitle.textContent = title || '未命名';
+    aiMsg('');
+    aiProgress('');
+    els.aiTranscript.textContent = '';
+    els.aiSummary.textContent = '';
+    els.aiTranscriptMeta.textContent = '';
+    els.aiSummaryMeta.textContent = '';
+    els.aiDialog.showModal();
+    try {
+        renderNote(await App.RecordingNote(id));
+    } catch (err) {
+        aiMsg(String(err), true);
+    }
+    try {
+        renderAIStatus(await App.AIStatus());
+    } catch (err) {
+        console.error('AIStatus', err);
+    }
+}
+
+async function runAI(kind) {
+    aiBusy = true;
+    applyAIBusy();
+    aiMsg('');
+    aiProgress('准备中…');
+    try {
+        if (kind === 'models') await App.DownloadModels();
+        else if (kind === 'transcribe') await App.TranscribeRecording(aiId);
+        else await App.SummarizeRecording(aiId);
+        renderNote(await App.RecordingNote(aiId));
+        aiMsg('完成', false);
+        await loadAll();
+    } catch (err) {
+        aiMsg(String(err), true);
+    } finally {
+        aiBusy = false;
+        try { renderAIStatus(await App.AIStatus()); } catch (err) { applyAIBusy(); }
+    }
+}
+
+els.aiTranscribe.addEventListener('click', () => runAI('transcribe'));
+els.aiSummarize.addEventListener('click', () => runAI('summary'));
+els.aiFetch.addEventListener('click', () => runAI('models'));
+els.aiCopyTranscript.addEventListener('click', () => copyAI(els.aiTranscript, '转写文本'));
+els.aiCopySummary.addEventListener('click', () => copyAI(els.aiSummary, '总结'));
+els.aiClose.addEventListener('click', () => els.aiDialog.close());
+
+async function copyAI(el, what) {
+    const text = el.textContent || '';
+    if (!text) {
+        aiMsg(`还没有${what}`, true);
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        aiMsg(`${what}已复制到剪贴板`, false);
+    } catch (err) {
+        aiMsg('复制失败：' + err, true);
+    }
+}
+
+// The AI job reports progress through "ai" events; the terminal state also
+// arrives here, but runAI already reads the stored result when its call
+// returns, so this only drives the progress and error lines.
+EventsOn('ai', (e) => {
+    if (!e || !e.kind) return;
+    if (aiId && e.id && e.id !== aiId) return;
+    switch (e.kind) {
+        case 'models':
+            aiProgress(e.total > 0
+                ? `正在下载语音模型… ${fmtBytes(e.done)} / ${fmtBytes(e.total)}`
+                : '正在准备语音模型…');
+            break;
+        case 'transcribe':
+            aiProgress(e.stage === 'decoding'
+                ? `转写中… 已处理 ${fmtDur(e.atSec)}`
+                : '正在载入语音模型…');
+            break;
+        case 'summary':
+            aiProgress('正在请求总结模型…');
+            break;
+        case 'done':
+            aiProgress('');
+            break;
+        case 'failed':
+            aiProgress('');
+            aiMsg(e.error || '任务失败', true);
+            break;
     }
 });
 

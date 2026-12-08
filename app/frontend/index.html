@@ -87,10 +87,79 @@
         <div class="log-box" id="log-box"></div>
     </section>
 
+    <!-- 播放器 -->
+    <div class="player" id="player" hidden>
+        <button class="btn small primary player-toggle" id="player-toggle">播放</button>
+        <div class="player-meta">
+            <div class="player-title" id="player-title"></div>
+            <input class="player-seek" id="player-seek" type="range" min="0" max="0" step="0.1" value="0"/>
+        </div>
+        <span class="player-time" id="player-time">0:00 / 0:00</span>
+        <select class="player-rate" id="player-rate">
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+        </select>
+        <button class="btn small ghost" id="player-close">关闭</button>
+        <audio id="player-audio" preload="metadata"></audio>
+    </div>
+
     <!-- 信息弹窗 -->
     <dialog id="info-dialog">
         <div class="dialog-head">应用信息<button class="dialog-close" id="info-close">×</button></div>
         <div class="dialog-body" id="info-body"></div>
+    </dialog>
+
+    <!-- 重命名弹窗 -->
+    <dialog id="rename-dialog">
+        <div class="dialog-head">重命名录音<button class="dialog-close" id="rename-close">×</button></div>
+        <div class="dialog-body">
+            <input class="field" id="rename-input" maxlength="120" placeholder="输入新的标题"/>
+            <div class="dialog-msg" id="rename-msg" hidden></div>
+            <div class="dialog-foot">
+                <button class="btn ghost" id="rename-cancel">取消</button>
+                <button class="btn primary" id="rename-save">保存</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- AI 转写 / 总结弹窗 -->
+    <dialog class="wide" id="ai-dialog">
+        <div class="dialog-head">AI 转写与总结<button class="dialog-close" id="ai-close">×</button></div>
+        <div class="dialog-body">
+            <div class="kv"><span>录音</span><b id="ai-title">—</b></div>
+            <div class="kv"><span>语音模型</span><b id="ai-models">—</b></div>
+            <div class="kv"><span>总结后端</span><b id="ai-backend">—</b></div>
+            <div class="ai-actions">
+                <button class="btn primary" id="ai-transcribe">开始转写</button>
+                <button class="btn" id="ai-summarize">生成总结</button>
+                <button class="btn ghost" id="ai-fetch">下载语音模型</button>
+            </div>
+            <div class="ai-progress" id="ai-progress" hidden></div>
+            <div class="dialog-msg" id="ai-msg" hidden></div>
+            <div class="ai-section">
+                <div class="ai-section-head">
+                    <span>转写文本</span>
+                    <span class="ai-section-ops">
+                        <span class="sub" id="ai-transcript-meta"></span>
+                        <button class="btn small ghost" id="ai-copy-transcript">复制</button>
+                    </span>
+                </div>
+                <pre class="ai-text" id="ai-transcript"></pre>
+            </div>
+            <div class="ai-section">
+                <div class="ai-section-head">
+                    <span>内容总结</span>
+                    <span class="ai-section-ops">
+                        <span class="sub" id="ai-summary-meta"></span>
+                        <button class="btn small ghost" id="ai-copy-summary">复制</button>
+                    </span>
+                </div>
+                <pre class="ai-text" id="ai-summary"></pre>
+            </div>
+        </div>
     </dialog>
 
     <footer class="foot">

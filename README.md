@@ -210,8 +210,22 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `log_level` | `info` | debug/info/warn/error |
 | `pull_timeout` | `1800s` | one file pull |
 | `adb_timeout` | `120s` | every other adb call |
+| `ai.language` | `auto` | SenseVoice language: `auto`/`zh`/`en`/`ja`/`ko`/`yue` |
+| `ai.model_dir` | `~/.local/share/e1ctl/models` | where the speech models are cached |
+| `ai.model_mirror` | *(mirrors, then github.com)* | where the models are downloaded from: a proxy prefix such as `https://gh-proxy.com/`, or `direct` for github.com only |
+| `ai.summary_backend` | `auto` | summary engine: `auto`/`ollama`/`deepseek`/`off` |
+| `ai.ollama_url` | `http://127.0.0.1:11434` | Ollama base URL |
+| `ai.ollama_model` | `qwen2.5:7b` | Ollama model used for summaries |
+| `ai.deepseek_url` | `https://api.deepseek.com` | OpenAI-compatible summary endpoint |
+| `ai.deepseek_model` | `deepseek-chat` | model name for summaries |
+| `ai.deepseek_api_key` | `""` | API key; prefer the environment (see below) |
+| `ai.timeout` | `300s` | one summary request; transcription has no timeout |
 
 Paths support a leading `~`.
+
+The `ai:` section only affects the desktop app (7.3). Summary keys are sent as
+a bearer token; export `E1CTL_DEEPSEEK_API_KEY` rather than writing the key into
+the YAML.
 
 ### 3.2 Environment overrides
 
@@ -247,6 +261,16 @@ Every key has an `E1CTL_*` equivalent; the environment wins:
 | `E1CTL_PEN_AUTO_CONNECT` | `pen.auto_connect` (`true`/`false`) |
 | `E1CTL_PEN_CONNECT_TIMEOUT` | `pen.connect_timeout` (duration) |
 | `E1CTL_PEN_TTL` | `pen.ttl` (duration) |
+| `E1CTL_AI_LANGUAGE` | `ai.language` |
+| `E1CTL_AI_MODEL_DIR` | `ai.model_dir` |
+| `E1CTL_AI_MODEL_MIRROR` | `ai.model_mirror` |
+| `E1CTL_AI_SUMMARY_BACKEND` | `ai.summary_backend` |
+| `E1CTL_AI_TIMEOUT` | `ai.timeout` (duration) |
+| `E1CTL_OLLAMA_URL` | `ai.ollama_url` |
+| `E1CTL_OLLAMA_MODEL` | `ai.ollama_model` |
+| `E1CTL_DEEPSEEK_URL` | `ai.deepseek_url` |
+| `E1CTL_DEEPSEEK_MODEL` | `ai.deepseek_model` |
+| `E1CTL_DEEPSEEK_API_KEY` | `ai.deepseek_api_key` |
 | `E1CTL_CONFIG` | config file path |
 | `E1CTL_OSS_ENDPOINT`, `E1CTL_OSS_BUCKET`, `E1CTL_OSS_KEY_ID`, `E1CTL_OSS_KEY_SECRET` | uploader credentials |
 | `E1CTL_OSS_FILE` | read those credentials from a `0600` JSON file instead |
@@ -418,6 +442,37 @@ open build/bin/e1app.app
 
 The app is a separate Go module (`module e1ctl/app`, `replace e1ctl => ../`) so
 the main repo keeps building `CGO_ENABLED=0`.
+
+Its recording rows add four actions on top of sync: **播放** previews the file in
+the app with a player bar (play/pause, seeking, elapsed time, speed); **重命名**
+changes the library title; **AI** opens the transcript and summary dialog; and
+**目录** reveals the file in Finder. Preview streams over the app's own asset
+server, so no external player is involved.
+
+### 7.3 Playing, renaming and AI (e1app)
+
+- **Playback** serves the recording from the app itself (`GET /audio?id=<id>`
+  on the asset server, which falls back to a handler that resolves the id
+  through the store and streams the file with `http.ServeFile`). The denoised
+  `.mp3` next to the `.wav` wins when the pen produced one.
+- **Rename** writes the local library title; the pen's own title is untouched.
+- **Transcription** is offline, with `sherpa-onnx` +
+  **SenseVoiceSmall** (int8 ONNX). The app downloads the model and the Silero
+  VAD on first use into `ai.model_dir`, splits long recordings on VAD silence
+  and decodes each utterance. Requires the Apple-silicon/macOS build of the
+  app (`CGO_ENABLED=1`); the two model files come from the
+  `k2-fsa/sherpa-onnx` release on GitHub, fetched through a GitHub proxy that
+  works from mainland China (`ai.model_mirror` overrides it), with the download
+  resumed rather than restarted when the link drops.
+- **Summaries** take the stored transcript as the prompt and ask either a local
+  **Ollama** (`/api/chat`) or an OpenAI-compatible **DeepSeek**
+  (`/chat/completions`) endpoint; `ai.summary_backend: auto` prefers a
+  reachable Ollama and falls back to DeepSeek when a key is set. Both the
+  transcript and the summary are stored per recording in the `ai_notes` table
+  and shown on the row (`已转写` / `已总结`).
+
+Transcription and summary are serialised: one job runs at a time, and progress
+is reported to the UI through an `ai` event.
 
 ---
 

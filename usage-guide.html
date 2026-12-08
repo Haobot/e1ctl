@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>e1ctl 日常使用说明 · 搜狗 E1 录音笔</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --muted: #59636e;
+    --line: #d1d9e0;
+    --accent: #0969da;
+    --accent-ink: #ffffff;
+    --code-bg: #eff2f5;
+    --ok: #1a7f37;
+    --warn: #9a6700;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.7;
+  }
+  header.hero {
+    background: linear-gradient(135deg, #0d233a 0%, #14508b 60%, #0969da 100%);
+    color: #fff;
+    padding: 48px 24px 40px;
+    text-align: center;
+  }
+  header.hero h1 { margin: 0 0 8px; font-size: 2rem; letter-spacing: 1px; }
+  header.hero p.sub { margin: 0 auto; max-width: 720px; opacity: .92; font-size: 1.02rem; }
+  .badges { margin-top: 16px; display: inline-flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .badge {
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: .8rem;
+  }
+  .container { max-width: 920px; margin: 0 auto; padding: 24px 20px 80px; }
+  nav.toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin: 20px 0 28px;
+  }
+  nav.toc h2 { margin: 0 0 8px; font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  nav.toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section.card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 24px 26px;
+    margin-bottom: 22px;
+  }
+  h2 { margin: 6px 0 14px; font-size: 1.35rem; border-bottom: 2px solid var(--line); padding-bottom: 8px; }
+  h3 { margin: 22px 0 8px; font-size: 1.05rem; }
+  p, li { color: var(--ink); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  code, pre {
+    font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: .9em;
+  }
+  code { background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
+  pre {
+    background: #0d1b2a;
+    color: #e6edf3;
+    padding: 14px 16px;
+    border-radius: 8px;
+    overflow-x: auto;
+    line-height: 1.55;
+  }
+  pre code { background: none; padding: 0; color: inherit; }
+  .cmd { margin: 8px 0 14px; }
+  .note {
+    background: #fff8e5;
+    border-left: 4px solid var(--warn);
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin: 12px 0;
+    font-size: .95rem;
+  }
+  .ok {
+    background: #e8f6ec;
+    border-left: 4px solid var(--ok);
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin: 12px 0;
+    font-size: .95rem;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: .93rem;
+  }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); }
+  .tag {
+    display: inline-block;
+    font-size: .72rem;
+    border-radius: 4px;
+    padding: 1px 7px;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  .tag-verified { background: #dafbe1; color: var(--ok); border: 1px solid #aceebb; }
+  .tag-wiki { background: #ddf4ff; color: var(--accent); border: 1px solid #b6e3ff; }
+  .step-num {
+    display: inline-block;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    text-align: center;
+    line-height: 26px;
+    font-weight: 700;
+    margin-right: 8px;
+    font-size: .9rem;
+  }
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: .85rem;
+    padding: 20px;
+  }
+  @media (max-width: 700px) {
+    nav.toc ol { columns: 1; }
+    header.hero h1 { font-size: 1.5rem; }
+    section.card { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <h1>e1ctl 日常使用说明</h1>
+  <p class="sub">搜狗 E1 AI 录音笔（Rockchip RK3308）通过 USB/adb 与电脑同步录音。本文覆盖：准备工作、每日操作、自动同步、常见问题。</p>
+  <div class="badges">
+    <span class="badge">v0.2.0</span>
+    <span class="badge">macOS · Linux · Windows</span>
+    <span class="badge">真实设备验证 ✓</span>
+    <span class="badge">GPL-3.0</span>
+  </div>
+</header>
+
+<div class="container">
+
+<nav class="toc">
+  <h2>目录</h2>
+  <ol>
+    <li><a href="#prep">准备工作（一次性）</a></li>
+    <li><a href="#first">首次连接与同步</a></li>
+    <li><a href="#daily">每天怎么用</a></li>
+    <li><a href="#files">录音文件去哪了</a></li>
+    <li><a href="#serve">常驻服务（HTTP API）</a></li>
+    <li><a href="#wallet">可选：WiFi / 自动同步</a></li>
+    <li><a href="#trouble">常见问题排查</a></li>
+    <li><a href="#ref">命令速查表</a></li>
+  </ol>
+</nav>
+
+<section class="card" id="prep">
+  <h2>1. 准备工作（一次性）</h2>
+
+  <h3><span class="step-num">1</span>在录音笔上开启 adb</h3>
+  <p>在 E1 录音笔上操作：</p>
+  <pre><code>通用设置 → 关于本机 → 连续点「MAC 地址」→ 进入开发者模式
+→ 基本设置 → 打开 adb</code></pre>
+  <div class="note">打开 adb 后<strong>最好重启一次录音笔</strong>再插线，部分固件需要重启才加载 adb 驱动。设备电量低于一定水平或被频繁唤醒时可能不枚举，保持电量充足。</div>
+
+  <h3><span class="step-num">2</span>用一根“真·数据线”连电脑</h3>
+  <ul>
+    <li>E1 有多个 USB 口，注意使用<strong>数据口</strong>（不是纯充电口）；</li>
+    <li>很多附带线是<strong>充电专用线</strong>（无数据引脚），插上只显示“正在充电”，电脑端完全检测不到设备，请换一根能传数据的线；</li>
+    <li>避免经过供电能力不足的 Hub，绕不开时优先直连电脑 USB 口。</li>
+  </ul>
+
+  <h3><span class="step-num">3</span>验证电脑已识别设备</h3>
+  <div class="cmd"><pre><code>adb devices -l</code></pre></div>
+  <p>能看到类似下面这行即成功（E1 会把自己伪装成 <code>Nexus_4</code>，属正常现象）：</p>
+  <pre><code>d366411f29a46e47   device  product:occam model:Nexus_4 device:mako</code></pre>
+
+  <h3><span class="step-num">4</span>安装 e1ctl</h3>
+  <div class="cmd"><pre><code># 源码构建（需 Go 1.26+）
+go build ./cmd/e1ctl
+
+# 或安装到系统
+sudo make install        # /usr/bin/e1ctl + udev 规则 + systemd 用户单元 + 示例配置
+
+# 验证
+e1ctl version            # 如：0.2.0</code></pre></div>
+  <p>Windows：安装 Google platform-tools 并把 <code>adb.exe</code> 加入 PATH，或用 <code>E1CTL_ADB_PATH</code> 指向它。</p>
+
+  <h3><span class="step-num">5</span>检查连接</h3>
+  <div class="cmd"><pre><code>e1ctl detect     # 列出发现的 E1 设备
+e1ctl status     # 电量 / 固件 / WiFi / 剩余空间
+e1ctl list       # 笔上的录音列表</code></pre></div>
+  <div class="ok"><span class="tag tag-verified">真机验证</span><code>status</code> 显示电量、剩余空间、固件、连接的 WiFi；<code>list</code> 显示每条录音的时间、时长、标题（如“12月3日16点的会议”）和同步状态。<code>status</code> 里的 <code>recordings 0</code> 与 <code>programs missing</code> 属正常（指本机库/笔上未装助手程序），<code>list</code> 才是真实录音。</div>
+</section>
+
+<section class="card" id="first">
+  <h2>2. 首次连接与同步</h2>
+  <p>第一次连上一支新笔时，为了让笔上已有的录音不瞬间“爆量”拷贝，e1ctl 会把这批录音标记为 <code>before-first-sync</code>（首见），<strong>默认不自动拷贝</strong>。所以首次要走一次“先规划、再手动拉”的流程：</p>
+
+  <div class="cmd"><pre><code># 1) 先看计划（不实际拷贝）
+e1ctl sync --dry-run
+
+# 2) 手动拉第一条，确认一切正常
+e1ctl pull &lt;id&gt;          # id 是 list 里的录音路径或标识
+
+# 3) 确认没问题后，以后再运行 sync 就只拷“新增”的了
+e1ctl sync</code></pre></div>
+  <div class="note"><code>pull &lt;id&gt;</code> 的 <code>&lt;id&gt;</code> 怎么填：先运行 <code>e1ctl list</code>，每条录音底部会带设备路径（如 <code>/mnt/sdcard/tempUser/2026.12/20261203165353_meeting.wav</code>），把它填进去即可；也可以对同一路径用其 <code>e1:…</code> 形式标识。</div>
+  <div class="ok"><span class="tag tag-verified">真机验证</span>首次 <code>pull</code> 会拷出 <code>.wav</code> 和降噪 <code>.mp3</code> 两份；文件先写到 <code>.part</code>，完成后才改名，中断也不留半截文件。同样的文件再次拷贝会被跳过（幂等）。</div>
+</section>
+
+<section class="card" id="daily">
+  <h2>3. 每天怎么用</h2>
+  <p>日常只需三步：</p>
+  <ol>
+    <li><strong>唤醒录音笔</strong>（按一下电源键），屏幕熄灭几分钟后它会挂起，同步前先唤醒；</li>
+    <li><strong>插上 USB</strong>（数据线）；</li>
+    <li>运行同步：</li>
+  </ol>
+  <div class="cmd"><pre><code>e1ctl detect    # 确认设备在线（可选）
+e1ctl sync      # 拷贝新增录音</code></pre></div>
+  <p>同步只会拷贝笔上<strong>新增且够长</strong>（默认 ≥10 秒）的录音；太短的片段会被标记为 too-short 处理掉。你也可以随时：</p>
+  <ul>
+    <li><code>e1ctl list</code> —— 查看笔上所有录音与状态；</li>
+    <li><code>e1ctl pull &lt;id&gt;</code> —— 只拉这一条；</li>
+    <li><code>e1ctl status</code> —— 看电量和剩余空间。</li>
+  </ul>
+
+  <h3>Windows 上首次使用的额外一步</h3>
+  <p>用 <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">zadig</a> 给录音笔的 <strong>ADB Interface</strong>（USB VID_2207&PID_0011）装 WinUSB 驱动一次（管理员），之后即可正常使用。</p>
+</section>
+
+<section class="card" id="files">
+  <h2>4. 录音文件去哪了</h2>
+  <p>拷贝后的文件按 <strong>设备名 / 月份</strong> 整理，默认在：</p>
+  <div class="cmd"><pre><code>~/Music/E1录音/搜狗E1/
+└── 2026-12/
+    ├── 20261203165353_meeting.wav        ← 原始录音（16bit 单声道 16kHz）
+    └── 20261203165353_meeting.mp3        ← 笔侧降噪版（如果有）</code></pre></div>
+  <p>通过配置可以改目录（见第 5 节的配置项），例如保存到 <code>/var/lib/e1ctl/audio</code> 或任何习惯的位置。</p>
+  <div class="ok"><span class="tag tag-verified">真机验证</span>WAV 文件为合法音频（PCM 16bit / 单声道 / 16kHz），MP3 为 160 kbps / 16kHz 降噪版，可用任何播放器直接播放。</div>
+</section>
+
+<section class="card" id="serve">
+  <h2>5. 常驻服务（HTTP API）</h2>
+  <p>想要“插上就自动同步”、或给网页/Home Assistant 提供接口，运行常驻服务即可：</p>
+
+  <div class="cmd"><pre><code>e1ctl serve --addr 127.0.0.1:8787</code></pre></div>
+
+  <p>服务启动时会自动做一次同步（可在配置里关闭），并暴露这些接口：</p>
+  <table>
+    <tr><th>接口</th><th>作用</th></tr>
+    <tr><td><code>GET /v1/devices</code></td><td>设备列表（电量、固件、状态）</td></tr>
+    <tr><td><code>GET /v1/recordings</code></td><td>全部录音及同步状态</td></tr>
+    <tr><td><code>GET /v1/recordings/{id}/audio</code></td><td>流式下载音频（支持续传）</td></tr>
+    <tr><td><code>POST /v1/sync</code></td><td>触发一次同步（异步 Job）</td></tr>
+    <tr><td><code>GET /v1/jobs</code></td><td>查看同步任务结果</td></tr>
+    <tr><td><code>GET /v1/programs</code></td><td>笔上助手程序状态</td></tr>
+    <tr><td><code>GET /v1/events</code></td><td>SSE 事件流（实时推送）</td></tr>
+  </table>
+
+  <h3>作为 systemd 用户服务常驻</h3>
+  <div class="cmd"><pre><code>mkdir -p ~/.config/systemd/user
+install -m644 systemd/e1ctl.service ~/.config/systemd/user/e1ctl.service
+systemctl --user daemon-reload
+systemctl --user enable --now e1ctl
+curl -s http://127.0.0.1:8787/healthz   # 检查</code></pre></div>
+  <p>服务只监听 <code>127.0.0.1</code>，以你的用户运行，只写录音目录和状态目录，安全风险小。</p>
+</section>
+
+<section class="card" id="wallet">
+  <h2>6. 可选：WiFi 与更多玩法</h2>
+
+  <h3>WiFi 传输（实验性）</h3>
+  <p>笔端 adb 的 TCP 监听默认关闭，且重启后失效；需要时在笔上运行 <code>/userdata/adb-tcp.sh start</code>，然后用：</p>
+  <div class="cmd"><pre><code>adb connect 192.168.3.200:5555
+e1ctl detect          # 能看到网络设备即可与本地操作一样</code></pre></div>
+  <div class="note">WiFi 通道不加密、adb 以 root 运行，只建议在可信局域网使用；笔挂起后 WiFi 不可靠，<strong>USB 仍是稳妥路径</strong>。日常同步建议直接用 USB。</div>
+
+  <h3>录音</h3>
+  <ul>
+    <li>录音操作在笔上完成（按录音键），e1ctl 只负责同步和管理；</li>
+    <li><code>e1ctl programs install clock</code> 可让笔自动校准时钟（需要的话）；</li>
+    <li><code>e1ctl programs list</code> 查看笔上助手程序状态。</li>
+  </ul>
+  <div class="note">翻译服务（语音转文字）<strong>不在</strong>本项目范围内：本仓库只做录音的读取、同步与管理。语音转写可用任何本地/云端工具对拷出的 WAV/MP3 进行。</div>
+</section>
+
+<section class="card" id="trouble">
+  <h2>7. 常见问题排查</h2>
+
+  <h3>连上 USB 只充电、电脑无任何反应</h3>
+  <ul>
+    <li>线是“充电专用线”→ 换真数据线；</li>
+    <li>插了纯供电 Hub → 直连电脑 USB 口；</li>
+    <li>笔端 adb 没开或未重启 → 重新开启后重启录音笔再插。</li>
+  </ul>
+  <p>判断方法：macOS 上 <code>log show --last 10m --predicate 'eventMessage CONTAINS "2207" OR eventMessage CONTAINS "Rockchip"'</code> 有输出说明被枚举；否则是物理链路问题。</p>
+
+  <h3>e1ctl 报 “adb lists no device”</h3>
+  <ul>
+    <li><code>adb devices -l</code> 是否能看到设备；</li>
+    <li>Linux 上确认 udev 规则已装（<code>sudo make install</code> 已含）；</li>
+    <li>设备被其他 adb 进程占用 → 重启 adb：<code>adb kill-server; adb start-server</code>。</li>
+  </ul>
+
+  <h3>同步怎么一直 0 条？</h3>
+  <ul>
+    <li>笔是首次连接 → 首见录音需手动 <code>e1ctl pull</code> 第一条（见第 2 节）；</li>
+    <li>录音太短（&lt;10 秒）→ 被标记 too-short，属正常；</li>
+    <li>笔挂起了 → 按电源键唤醒后再同步。</li>
+  </ul>
+
+  <h3>时钟不准</h3>
+  <p>连接时若发现笔的时钟偏差过大（默认 &gt;1 分钟），e1ctl 会自动用本机时间校准并有“估算”标记的 RTC 会被重写；可通过 <code>sync_clock: false</code> 关闭。</p>
+</section>
+
+<section class="card" id="ref">
+  <h2>8. 命令速查表</h2>
+  <table>
+    <tr><th>命令</th><th>作用</th></tr>
+    <tr><td><code>e1ctl detect</code></td><td>列出发现的 E1 设备</td></tr>
+    <tr><td><code>e1ctl status</code></td><td>电量 / 固件 / WiFi / 剩余空间 / 助手程序</td></tr>
+    <tr><td><code>e1ctl list [--json]</code></td><td>笔上录音列表（含同步状态）</td></tr>
+    <tr><td><code>e1ctl sync [--dry-run]</code></td><td>拷贝新增录音（--dry-run 只看计划）</td></tr>
+    <tr><td><code>e1ctl pull &lt;id&gt;</code></td><td>拷贝单条录音（wav + 降噪 mp3）</td></tr>
+    <tr><td><code>e1ctl serve</code></td><td>启动常驻 HTTP 服务（默认 127.0.0.1:8787）</td></tr>
+    <tr><td><code>e1ctl programs list</code></td><td>笔上助手程序（clock/uploader/hook）状态</td></tr>
+    <tr><td><code>e1ctl connect &lt;ip:port&gt;</code></td><td>手动连接网络笔（WiFi adb）</td></tr>
+    <tr><td><code>e1ctl version</code></td><td>版本信息</td></tr>
+  </table>
+
+  <h3>常用配置（~/.config/e1ctl/config.yaml）</h3>
+  <table>
+    <tr><th>配置项</th><th>默认</th><th>含义</th></tr>
+    <tr><td><code>audio_dir</code></td><td><code>~/Music/E1录音</code></td><td>录音保存根目录</td></tr>
+    <tr><td><code>device_name</code></td><td><code>搜狗E1</code></td><td>设备子目录名</td></tr>
+    <tr><td><code>min_duration_sec</code></td><td><code>10</code></td><td>短录音不拷</td></tr>
+    <tr><td><code>sync_on_start</code></td><td><code>true</code></td><td>serve 启动时自动同步</td></tr>
+    <tr><td><code>sync_clock</code></td><td><code>true</code></td><td>偏差过大时自动校时</td></tr>
+    <tr><td><code>server.addr</code></td><td><code>127.0.0.1:8787</code></td><td>HTTP 监听地址</td></tr>
+    <tr><td><code>store_path</code></td><td><code>~/.local/share/e1ctl/e1.db</code></td><td>同步状态数据库</td></tr>
+  </table>
+  <p>所有配置项都有对应的 <code>E1CTL_*</code> 环境变量覆盖（如 <code>E1CTL_AUDIO_DIR=/var/lib/e1ctl/audio</code>），环境变量优先。</p>
+</section>
+
+<footer>
+  本说明基于 e1ctl v0.2.0 与真实搜狗 E1 设备（SN 5304061010042781，固件 1.2.3）实测验证。
+  详细参考：仓库 <code>README.md</code> · <code>QUICKSTART.md</code> · <code>notes/</code>。
+</footer>
+
+</div>
+</body>
+</html>

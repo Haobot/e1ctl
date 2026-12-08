@@ -197,8 +197,21 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `log_level` | `info` | debug/info/warn/error |
 | `pull_timeout` | `1800s` | 单个文件的拉取超时 |
 | `adb_timeout` | `120s` | 其余所有 adb 调用的超时 |
+| `ai.language` | `auto` | SenseVoice 语言：`auto`/`zh`/`en`/`ja`/`ko`/`yue` |
+| `ai.model_dir` | `~/.local/share/e1ctl/models` | 语音模型的缓存目录 |
+| `ai.model_mirror` | *(镜像，再回退 github.com)* | 模型下载源：可填镜像前缀（如 `https://gh-proxy.com/`），或填 `direct` 只用 github.com |
+| `ai.summary_backend` | `auto` | 总结后端：`auto`/`ollama`/`deepseek`/`off` |
+| `ai.ollama_url` | `http://127.0.0.1:11434` | Ollama 地址 |
+| `ai.ollama_model` | `qwen2.5:7b` | 总结所用的 Ollama 模型 |
+| `ai.deepseek_url` | `https://api.deepseek.com` | 兼容 OpenAI 的总结接口地址 |
+| `ai.deepseek_model` | `deepseek-chat` | 总结所用的模型名 |
+| `ai.deepseek_api_key` | `""` | API key；建议改用环境变量（见下） |
+| `ai.timeout` | `300s` | 单次总结请求超时；转写不设超时 |
 
 路径支持开头的 `~`。
+
+`ai:` 一节只影响桌面应用（7.3）。总结的 key 以 bearer token 发送；请导出
+`E1CTL_DEEPSEEK_API_KEY`，不要把 key 写进 YAML。
 
 ### 3.2 环境变量覆盖
 
@@ -234,6 +247,16 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `E1CTL_PEN_AUTO_CONNECT` | `pen.auto_connect`（`true`/`false`） |
 | `E1CTL_PEN_CONNECT_TIMEOUT` | `pen.connect_timeout`（时长） |
 | `E1CTL_PEN_TTL` | `pen.ttl`（时长） |
+| `E1CTL_AI_LANGUAGE` | `ai.language` |
+| `E1CTL_AI_MODEL_DIR` | `ai.model_dir` |
+| `E1CTL_AI_MODEL_MIRROR` | `ai.model_mirror` |
+| `E1CTL_AI_SUMMARY_BACKEND` | `ai.summary_backend` |
+| `E1CTL_AI_TIMEOUT` | `ai.timeout`（时长） |
+| `E1CTL_OLLAMA_URL` | `ai.ollama_url` |
+| `E1CTL_OLLAMA_MODEL` | `ai.ollama_model` |
+| `E1CTL_DEEPSEEK_URL` | `ai.deepseek_url` |
+| `E1CTL_DEEPSEEK_MODEL` | `ai.deepseek_model` |
+| `E1CTL_DEEPSEEK_API_KEY` | `ai.deepseek_api_key` |
 | `E1CTL_CONFIG` | 配置文件路径 |
 | `E1CTL_OSS_ENDPOINT`、`E1CTL_OSS_BUCKET`、`E1CTL_OSS_KEY_ID`、`E1CTL_OSS_KEY_SECRET` | 上传器凭据 |
 | `E1CTL_OSS_FILE` | 改为从权限为 `0600` 的 JSON 文件读取凭据 |
@@ -395,6 +418,29 @@ open build/bin/e1app.app
 
 该应用是独立 Go 模块（`module e1ctl/app`，`replace e1ctl => ../`），主仓库
 仍保持 `CGO_ENABLED=0` 构建。
+
+录音行的操作比同步多了四个：**播放**在应用内用播放器条预览（播放/暂停、拖动
+进度、已播时间、倍速）；**重命名**修改库内标题；**AI**打开转写与总结弹窗；
+**目录**在访达中定位文件。预览由应用自身的 asset server 直接串流，不经过任何
+外部播放器。
+
+### 7.3 播放、重命名与 AI（e1app）
+
+- **播放**：由应用自身提供（asset server 上的 `GET /audio?id=<id>`，落到一个
+  处理器，用 store 解析 id 并以 `http.ServeFile` 串流文件）。若笔端生成了降噪
+  `.mp3`，则优先播放它。
+- **重命名**：写的是本地库标题，笔端自带标题不受影响。
+- **转写**：离线进行，使用 `sherpa-onnx` + **SenseVoiceSmall**（int8 ONNX）。
+  首次使用时把模型与 Silero VAD 下载到 `ai.model_dir`，长录音按 VAD 静音切分
+  后逐段解码。需要 macOS 构建（`CGO_ENABLED=1`）；两个模型文件取自 GitHub 上
+  `k2-fsa/sherpa-onnx` 的 release，默认经国内可用的 GitHub 代理下载
+  （`ai.model_mirror` 可覆盖），链路中断后会续传而不是重新开始。
+- **总结**：以已保存的转写文本作为提示词，调用本地 **Ollama**（`/api/chat`）
+  或兼容 OpenAI 的 **DeepSeek**（`/chat/completions`）；`ai.summary_backend:
+  auto` 会优先使用可连通的 Ollama，没有时回退到配置了 key 的 DeepSeek。转写与
+  总结都按录音存进 `ai_notes` 表，并在列表行上显示（`已转写` / `已总结`）。
+
+转写与总结是串行的：同一时刻只跑一个任务，进度通过 `ai` 事件上报给界面。
 
 ---
 
