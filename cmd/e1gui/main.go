@@ -110,6 +110,7 @@ func main() {
 				fmt.Fprintln(os.Stderr, "e1gui: tray:", err)
 			}
 			go a.Refresh(ctx)
+			go a.WatchRecorder(ctx)
 			go func() {
 				steps := egui.DetectSetup(ctx, cfg.ADBPath)
 				a.Queue(func(*gui.Window) {

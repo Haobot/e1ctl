@@ -61,3 +61,19 @@ func FetchSnapshot(ctx context.Context, c *Client) (Snapshot, error) {
 	}
 	return s, nil
 }
+
+// FetchRecorder loads the pen's live recording state from /v1/status. A nil
+// state with a nil error means the pen is idle or has no hook installed. It is
+// kept apart from FetchSnapshot because /v1/status needs a pen and would
+// otherwise fail the whole snapshot when none is connected.
+func FetchRecorder(ctx context.Context, c *Client) (*e1.RecorderState, error) {
+	b, err := c.Get(ctx, "/v1/status")
+	if err != nil {
+		return nil, err
+	}
+	var st e1.Status
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	return st.Recorder, nil
+}

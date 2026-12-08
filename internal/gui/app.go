@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"path"
 	"time"
 
 	"e1ctl/internal/config"
@@ -29,6 +30,7 @@ type App struct {
 	Pens     []pendisco.Pen
 	Jobs     []store.Job
 	Programs *e1.Programs
+	Recorder *e1.RecorderState
 	LastSync time.Time
 	Selected string
 	Syncing  bool
@@ -98,6 +100,59 @@ func (a *App) Refresh(ctx context.Context) {
 		}
 		a.Loaded = true
 	})
+}
+
+// WatchRecorder keeps the App's live recording state current for the lifetime
+// of ctx. It seeds from /v1/status, then follows the /v1/events stream — which
+// the server feeds from the optional pen-side hook — and reconnects if the
+// stream drops. Call it with a goroutine.
+func (a *App) WatchRecorder(ctx context.Context) {
+	for {
+		if rec, err := FetchRecorder(ctx, a.C); err == nil {
+			a.applyRecorder(rec)
+		}
+		_ = ReadEvents(ctx, a.C, func(e Event) {
+			if e.Kind != "recording" {
+				return
+			}
+			a.applyRecorder(RecorderFromEvent(e))
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// applyRecorder publishes a recorder state on the UI goroutine and rebuilds the
+// tray whenever the recording flag flips, so its tooltip follows.
+func (a *App) applyRecorder(rec *e1.RecorderState) {
+	a.Queue(func(*gui.Window) {
+		before := a.Recorder != nil && a.Recorder.Recording
+		after := rec != nil && rec.Recording
+		a.Recorder = rec
+		if before != after {
+			a.rebuildTray()
+		}
+	})
+}
+
+// RecorderLabel is the human label for the current recording state, such as
+// "Recording · 20261209004812_meeting.wav". It is empty when the pen is idle or
+// has no hook installed.
+func (a *App) RecorderLabel() string {
+	if a.Recorder == nil || !a.Recorder.Recording {
+		return ""
+	}
+	label := T(a.Lang, "recording")
+	if name := path.Base(a.Recorder.Path); name != "" && name != "." {
+		label += " · " + name
+	}
+	return label
 }
 
 // Sync starts a sync, streams its progress and finishes on a terminal event or

@@ -19,6 +19,9 @@ publishes the GitHub release.
   `recorder` object (`recording`, `path`, `since`) and `GET /v1/events` streams
   a `recording` event each time recording starts or stops. A pen without the
   hook omits both, so nothing changes for it.
+- `e1gui` shows that live recording state: it keeps a long-lived subscription
+  to `/v1/events`, seeds from `/v1/status`, and displays a **Recording** badge
+  with the current file name on the status card, mirrored in the tray tooltip.
 
 ## [0.3.0] - 2026-12-08
 

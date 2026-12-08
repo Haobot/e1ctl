@@ -26,6 +26,21 @@ func TestHeroCardWithPen(t *testing.T) {
 	}
 }
 
+func TestHeroRecordingBadge(t *testing.T) {
+	a := newTestApp()
+	a.Device = &e1.Device{SN: "搜狗E1"}
+	l := renderRoot(t, a)
+	if hasPrefix(l, "🎙") {
+		t.Errorf("hero showed a recording badge while idle: %q", texts(l))
+	}
+
+	a.Recorder = &e1.RecorderState{Recording: true, Path: "/sdcard/tempUser/2026.12/20261209004812_meeting.wav", Since: 1796748492}
+	l = renderRoot(t, a)
+	if !hasText(l, "🎙 录音中 · 20261209004812_meeting.wav") {
+		t.Errorf("hero missing the recording badge: %q", texts(l))
+	}
+}
+
 func TestHeroWithoutBattery(t *testing.T) {
 	a := newTestApp()
 	a.Device = &e1.Device{SN: "搜狗E1"}

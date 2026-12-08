@@ -47,3 +47,26 @@ func TestReadEvents(t *testing.T) {
 		t.Fatalf("fields = %+v", got[0].Fields)
 	}
 }
+
+func TestRecorderFromEvent(t *testing.T) {
+	e := Event{Kind: "recording", Fields: map[string]any{
+		"recording": true,
+		"path":      "/sdcard/tempUser/2026.12/20261209004812_meeting.wav",
+		"since":     float64(1796748492),
+	}}
+	rec := RecorderFromEvent(e)
+	if !rec.Recording {
+		t.Error("recording = false, want true")
+	}
+	if rec.Path != "/sdcard/tempUser/2026.12/20261209004812_meeting.wav" {
+		t.Errorf("path = %q", rec.Path)
+	}
+	if rec.Since != 1796748492 {
+		t.Errorf("since = %d", rec.Since)
+	}
+
+	stop := RecorderFromEvent(Event{Kind: "recording", Fields: map[string]any{"recording": false}})
+	if stop.Recording || stop.Path != "" || stop.Since != 0 {
+		t.Errorf("stop event = %+v", stop)
+	}
+}

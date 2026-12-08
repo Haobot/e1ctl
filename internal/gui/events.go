@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"e1ctl/internal/e1"
 )
 
 // Event is one sync progress line from GET /v1/events.
@@ -17,6 +19,16 @@ type Event struct {
 	Kind   string         `json:"kind"`
 	Device string         `json:"device,omitempty"`
 	Fields map[string]any `json:"fields,omitempty"`
+}
+
+// RecorderFromEvent builds a recorder state from a "recording" event, whose
+// fields carry "recording", "path" and "since".
+func RecorderFromEvent(e Event) *e1.RecorderState {
+	rec := &e1.RecorderState{}
+	rec.Recording, _ = e.Fields["recording"].(bool)
+	rec.Path, _ = e.Fields["path"].(string)
+	rec.Since = int64(intField(e.Fields["since"]))
+	return rec
 }
 
 // ReadEvents streams /v1/events and calls fn for each data line. Lines that are

@@ -400,6 +400,11 @@ X11 on a Wayland desktop and `GOGUI_RENDERER=soft` uses the CPU renderer when no
 GPU context is available. The Windows build also falls back to the software
 renderer automatically, or honours `GOGUI_RENDERER=soft`.
 
+When the optional pen-side recorder hook is installed (see the `e1-re`
+repository, §6), `e1gui` follows `/v1/events` and shows a live **Recording**
+badge with the current file name on the status card, mirrored in the tray
+tooltip.
+
 ### 7.1 Paths and configuration
 
 `e1gui` reads the same configuration as `e1ctl` (3.1); only the per-user

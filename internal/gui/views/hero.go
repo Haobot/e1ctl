@@ -96,6 +96,9 @@ func heroView(w *gui.Window) gui.View {
 		}
 		badges = append(badges, gui.Badge(gui.BadgeCfg{Label: label}))
 	}
+	if rec := a.RecorderLabel(); rec != "" {
+		badges = append(badges, gui.Badge(gui.BadgeCfg{Label: "🎙 " + rec, Variant: gui.BadgeWarning}))
+	}
 
 	mainContent := []gui.View{
 		gui.Row(gui.ContainerCfg{Content: append([]gui.View{nameView}, badges...)}),

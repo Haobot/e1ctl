@@ -20,7 +20,7 @@ func SetupTray(a *App) error {
 		return errors.New("gui: tray needs the app and window")
 	}
 	handle, err := a.GUIApp.SetSystemTray(gui.SystemTrayCfg{
-		Tooltip: "E1 Recorder",
+		Tooltip: a.trayTooltip(),
 		IconPNG: trayIcon,
 		Menu: []gui.NativeMenuItemCfg{
 			{ID: "show", Text: T(a.Lang, "tray.show")},
@@ -49,6 +49,16 @@ func SetupTray(a *App) error {
 	}
 	a.TrayHandle = handle
 	return nil
+}
+
+// trayTooltip is the tray icon's hover text: the app name, plus the live
+// recording label while the pen is recording.
+func (a *App) trayTooltip() string {
+	tip := "E1 Recorder"
+	if rec := a.RecorderLabel(); rec != "" {
+		tip += " · " + rec
+	}
+	return tip
 }
 
 // Quit removes the tray and closes every window.
