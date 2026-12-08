@@ -199,6 +199,7 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `adb_timeout` | `120s` | 其余所有 adb 调用的超时 |
 | `ai.language` | `auto` | SenseVoice 语言：`auto`/`zh`/`en`/`ja`/`ko`/`yue` |
 | `ai.model_dir` | `~/.local/share/e1ctl/models` | 语音模型的缓存目录 |
+| `ai.model_mirror` | *(镜像，再回退 github.com)* | 模型下载源：可填镜像前缀（如 `https://gh-proxy.com/`），或填 `direct` 只用 github.com |
 | `ai.summary_backend` | `auto` | 总结后端：`auto`/`ollama`/`deepseek`/`off` |
 | `ai.ollama_url` | `http://127.0.0.1:11434` | Ollama 地址 |
 | `ai.ollama_model` | `qwen2.5:7b` | 总结所用的 Ollama 模型 |
@@ -248,6 +249,7 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `E1CTL_PEN_TTL` | `pen.ttl`（时长） |
 | `E1CTL_AI_LANGUAGE` | `ai.language` |
 | `E1CTL_AI_MODEL_DIR` | `ai.model_dir` |
+| `E1CTL_AI_MODEL_MIRROR` | `ai.model_mirror` |
 | `E1CTL_AI_SUMMARY_BACKEND` | `ai.summary_backend` |
 | `E1CTL_AI_TIMEOUT` | `ai.timeout`（时长） |
 | `E1CTL_OLLAMA_URL` | `ai.ollama_url` |
@@ -431,7 +433,8 @@ open build/bin/e1app.app
 - **转写**：离线进行，使用 `sherpa-onnx` + **SenseVoiceSmall**（int8 ONNX）。
   首次使用时把模型与 Silero VAD 下载到 `ai.model_dir`，长录音按 VAD 静音切分
   后逐段解码。需要 macOS 构建（`CGO_ENABLED=1`）；两个模型文件取自 GitHub 上
-  `k2-fsa/sherpa-onnx` 的 release。
+  `k2-fsa/sherpa-onnx` 的 release，默认经国内可用的 GitHub 代理下载
+  （`ai.model_mirror` 可覆盖），链路中断后会续传而不是重新开始。
 - **总结**：以已保存的转写文本作为提示词，调用本地 **Ollama**（`/api/chat`）
   或兼容 OpenAI 的 **DeepSeek**（`/chat/completions`）；`ai.summary_backend:
   auto` 会优先使用可连通的 Ollama，没有时回退到配置了 key 的 DeepSeek。转写与

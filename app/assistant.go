@@ -113,7 +113,7 @@ func (a *App) DownloadModels() error {
 		return nil
 	}
 	a.emit(aiEvent{Kind: "models", Stage: "downloading"})
-	err = ai.EnsureModels(a.ctx, e.cfg.AI.ModelDir, func(stage string, done, total int64) {
+	err = ai.EnsureModels(a.ctx, e.cfg.AI.ModelDir, e.cfg.AI.ModelMirror, func(stage string, done, total int64) {
 		a.emit(aiEvent{Kind: "models", Stage: stage, Done: done, Total: total})
 	})
 	if err != nil {
@@ -147,7 +147,7 @@ func (a *App) TranscribeRecording(id string) (string, error) {
 	models := ai.ModelPaths(e.cfg.AI.ModelDir)
 	if !models.Ready() {
 		a.emit(aiEvent{Kind: "models", Stage: "downloading", ID: id})
-		if err := ai.EnsureModels(a.ctx, e.cfg.AI.ModelDir, func(stage string, done, total int64) {
+		if err := ai.EnsureModels(a.ctx, e.cfg.AI.ModelDir, e.cfg.AI.ModelMirror, func(stage string, done, total int64) {
 			a.emit(aiEvent{Kind: "models", Stage: stage, ID: id, Done: done, Total: total})
 		}); err != nil {
 			a.emit(aiEvent{Kind: "failed", Stage: "models", ID: id, Error: err.Error()})

@@ -212,6 +212,7 @@ cp config.example.yaml ~/.config/e1ctl/config.yaml
 | `adb_timeout` | `120s` | every other adb call |
 | `ai.language` | `auto` | SenseVoice language: `auto`/`zh`/`en`/`ja`/`ko`/`yue` |
 | `ai.model_dir` | `~/.local/share/e1ctl/models` | where the speech models are cached |
+| `ai.model_mirror` | *(mirrors, then github.com)* | where the models are downloaded from: a proxy prefix such as `https://gh-proxy.com/`, or `direct` for github.com only |
 | `ai.summary_backend` | `auto` | summary engine: `auto`/`ollama`/`deepseek`/`off` |
 | `ai.ollama_url` | `http://127.0.0.1:11434` | Ollama base URL |
 | `ai.ollama_model` | `qwen2.5:7b` | Ollama model used for summaries |
@@ -262,6 +263,7 @@ Every key has an `E1CTL_*` equivalent; the environment wins:
 | `E1CTL_PEN_TTL` | `pen.ttl` (duration) |
 | `E1CTL_AI_LANGUAGE` | `ai.language` |
 | `E1CTL_AI_MODEL_DIR` | `ai.model_dir` |
+| `E1CTL_AI_MODEL_MIRROR` | `ai.model_mirror` |
 | `E1CTL_AI_SUMMARY_BACKEND` | `ai.summary_backend` |
 | `E1CTL_AI_TIMEOUT` | `ai.timeout` (duration) |
 | `E1CTL_OLLAMA_URL` | `ai.ollama_url` |
@@ -458,8 +460,10 @@ server, so no external player is involved.
   **SenseVoiceSmall** (int8 ONNX). The app downloads the model and the Silero
   VAD on first use into `ai.model_dir`, splits long recordings on VAD silence
   and decodes each utterance. Requires the Apple-silicon/macOS build of the
-  app (`CGO_ENABLED=1`); the two model files are fetched from the
-  `k2-fsa/sherpa-onnx` release on GitHub.
+  app (`CGO_ENABLED=1`); the two model files come from the
+  `k2-fsa/sherpa-onnx` release on GitHub, fetched through a GitHub proxy that
+  works from mainland China (`ai.model_mirror` overrides it), with the download
+  resumed rather than restarted when the link drops.
 - **Summaries** take the stored transcript as the prompt and ask either a local
   **Ollama** (`/api/chat`) or an OpenAI-compatible **DeepSeek**
   (`/chat/completions`) endpoint; `ai.summary_backend: auto` prefers a

@@ -29,11 +29,17 @@ publishes the GitHub release.
 - Recording summaries from an LLM: **local Ollama** or the **DeepSeek API**,
   chosen in `ai.summary_backend`, with the transcript as the prompt and the
   result stored per recording (`summary`).
-- `ai:` configuration section (`language`, `model_dir`, `summary_backend`,
-  `ollama_url`, `ollama_model`, `deepseek_url`, `deepseek_model`,
-  `deepseek_api_key`) and `E1CTL_AI_*` environment overrides; the DeepSeek key
-  is never written to the store, and `E1CTL_DEEPSEEK_API_KEY` keeps it out of
-  the config file entirely.
+- `ai:` configuration section (`language`, `model_dir`, `model_mirror`,
+  `summary_backend`, `ollama_url`, `ollama_model`, `deepseek_url`,
+  `deepseek_model`, `deepseek_api_key`) and `E1CTL_AI_*` environment overrides;
+  the DeepSeek key is never written to the store, and `E1CTL_DEEPSEEK_API_KEY`
+  keeps it out of the config file entirely.
+- Model downloads work from a mainland-China network: the built-in source order
+  is a GitHub release proxy (`gh-proxy.com`, then `ghproxy.net`) with
+  github.com as the last resort, `ai.model_mirror` picks a proxy or `direct`,
+  an attempt that stalls for a minute is dropped, a retry resumes the `.part`
+  file instead of downloading hundreds of megabytes again, and a source that
+  answers with a web page instead of the asset is rejected rather than saved.
 - Store schema v4: an `ai_notes` table holding the transcript, its language,
   the summary and the model that produced it.
 - `app/`, a macOS desktop front end (`e1app`): a native `.app` with a Wails v2

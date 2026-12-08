@@ -76,6 +76,12 @@ ai:
   language: auto
   # Where the speech models live. Empty = ~/.local/share/e1ctl/models.
   model_dir: ""
+  # Where the speech models are downloaded from. Empty prefers the built-in
+  # GitHub release mirrors that work from mainland China and falls back to
+  # github.com; a proxy prefix (e.g. https://gh-proxy.com/) is tried first, and
+  # "direct" always uses github.com. Downloads resume, so an interrupted run
+  # continues instead of starting over.
+  model_mirror: ""
   # Summary engine: auto (reachable Ollama, else DeepSeek), ollama, deepseek
   # or off.
   summary_backend: auto

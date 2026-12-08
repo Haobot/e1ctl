@@ -81,6 +81,11 @@ type AI struct {
 	// ModelDir overrides where the speech models are cached. Empty means the
 	// per-user data directory (see DefaultModelDir).
 	ModelDir string `yaml:"model_dir"`
+	// ModelMirror overrides where the speech models are downloaded from. Empty
+	// prefers the built-in GitHub release mirrors that work from mainland
+	// China and falls back to github.com; a URL prefix (or host) uses that
+	// proxy first, and "direct" always uses github.com.
+	ModelMirror string `yaml:"model_mirror"`
 	// SummaryBackend is auto, ollama, deepseek or off. auto prefers a
 	// reachable local Ollama and falls back to DeepSeek when a key is set.
 	SummaryBackend string `yaml:"summary_backend"`
@@ -304,6 +309,7 @@ func applyEnv(cfg *Config) {
 	set("E1CTL_PEN_INTERFACE", &cfg.Pen.Interface)
 	set("E1CTL_AI_LANGUAGE", &cfg.AI.Language)
 	set("E1CTL_AI_MODEL_DIR", &cfg.AI.ModelDir)
+	set("E1CTL_AI_MODEL_MIRROR", &cfg.AI.ModelMirror)
 	set("E1CTL_AI_SUMMARY_BACKEND", &cfg.AI.SummaryBackend)
 	set("E1CTL_OLLAMA_URL", &cfg.AI.OllamaURL)
 	set("E1CTL_OLLAMA_MODEL", &cfg.AI.OllamaModel)
