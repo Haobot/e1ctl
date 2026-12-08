@@ -15,5 +15,8 @@ __pycache__/
 .superpowers/
 .worktrees/
 
+# Trae HTML share package (tool-generated archive)
+.trae-html-share-packages/
+
 # The golden database is a committed test input, not runtime state.
 !testdata/golden/E1-DATA.db
