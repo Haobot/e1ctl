@@ -337,7 +337,7 @@ GET  /v1/programs[?device=SERIAL]
 POST /v1/programs/{kind}/install       # kind: clock | uploader | hook
 POST /v1/programs/{kind}/start         # kind: clock | uploader
 DELETE /v1/programs/{kind}             # kind: clock | uploader | hook
-GET  /v1/events                        # SSE：同步进度 + pen-added/removed/reachable
+GET  /v1/events                        # SSE：同步进度 + 笔事件 + 录音
 ```
 
 `POST /v1/sync` 是异步的：立即返回任务 id；进度从 `/v1/jobs/<id>` 或 `/v1/events`
@@ -355,6 +355,12 @@ curl -sN http://127.0.0.1:8787/v1/events
 `fields.pen`。`POST /v1/pens/<key>/connect` 执行手动 `adb connect`；
 `pen.auto_connect` 会对允许的序列号自动执行相同操作，从状态库重连已知 SN，并
 在首次连接时记录日志/发送通知。对同一支笔再次 `POST /v1/sync` 会被以 409 拒绝。
+
+当可选的笔端录音 hook（见 `e1-re` 仓库）发布 `/userdata/e1sync/state/recording`
+后，`/v1/status` 会多出一个 `recorder` 对象
+（`{"recording":bool,"path":...,"since":<unix>}`），`/v1/events` 会在录音开始或
+结束时携带一个 `recording` 事件，同样的值位于 `fields` 下。未安装该 hook 的笔会
+省略这两者，行为不受影响。
 
 ---
 

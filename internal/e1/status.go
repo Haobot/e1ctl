@@ -18,6 +18,10 @@ func GetStatus(ctx context.Context, c *adb.Client, d Device, counts StoreCounts)
 	if err == nil {
 		st.Programs = &progs
 	}
+	// A missing hook is not an error: Recorder stays nil and the field is omitted.
+	if rec, err := ReadRecorderState(ctx, c, d); err == nil {
+		st.Recorder = rec
+	}
 	if counts != nil {
 		st.RecordingCount = counts.RecordingCount(time.Time{})
 		if t, ok := counts.LastSync(); ok {

@@ -355,7 +355,7 @@ GET  /v1/programs[?device=SERIAL]
 POST /v1/programs/{kind}/install       # kind: clock | uploader | hook
 POST /v1/programs/{kind}/start         # kind: clock | uploader
 DELETE /v1/programs/{kind}             # kind: clock | uploader | hook
-GET  /v1/events                        # SSE: sync progress + pen-added/removed/reachable
+GET  /v1/events                        # SSE: sync progress + pen events + recording
 ```
 
 `POST /v1/sync` is asynchronous: it returns a job id immediately; progress is
@@ -374,6 +374,12 @@ the pen under `fields.pen`. `POST /v1/pens/<key>/connect` performs a manual
 `adb connect`; `pen.auto_connect` does the same automatically for allowed serials,
 reconnects a known SN from the store, and logs/notify-sends on the first
 connection. A second `POST /v1/sync` for the same pen is refused with 409.
+
+When the optional pen-side recorder hook (see the `e1-re` repository) publishes
+`/userdata/e1sync/state/recording`, `/v1/status` gains a `recorder` object
+(`{"recording":bool,"path":...,"since":<unix>}`) and `/v1/events` carries a
+`recording` event whenever recording starts or stops, with the same values under
+`fields`. A pen without the hook omits both, so nothing changes for it.
 
 ---
 

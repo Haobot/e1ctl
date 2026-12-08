@@ -84,10 +84,20 @@ type StoreCounts interface {
 	LastSync() (time.Time, bool)
 }
 
+// RecorderState is the pen's live recording state, published by the optional
+// pen-side hook to /userdata/e1sync/state/recording. It is nil when the hook is
+// not installed.
+type RecorderState struct {
+	Recording bool   `json:"recording"`
+	Path      string `json:"path"`  // the wav currently being written, when recording
+	Since     int64  `json:"since"` // unix seconds of the last transition
+}
+
 // Status aggregates everything e1ctl reports about the pen.
 type Status struct {
-	Device         *Device    `json:"device"`
-	Programs       *Programs  `json:"programs"`
-	RecordingCount int        `json:"recordingCount"`
-	LastSync       *time.Time `json:"lastSync"`
+	Device         *Device        `json:"device"`
+	Programs       *Programs      `json:"programs"`
+	Recorder       *RecorderState `json:"recorder,omitempty"`
+	RecordingCount int            `json:"recordingCount"`
+	LastSync       *time.Time     `json:"lastSync"`
 }

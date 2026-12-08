@@ -69,6 +69,13 @@ case "$cmd" in
         p="${p%% 2>/dev/null}"
         if [ -f "$DEV$p" ]; then wc -c < "$DEV$p"; else exit 0; fi
         ;;
+      "cat /userdata/e1sync/state/"*)
+        # The pen-side recorder hook publishes its state here; absent means the
+        # hook is not installed, which the reader treats as "unknown".
+        p="${shell_cmd#cat }"
+        p="${p%% *}"
+        if [ -f "$DEV$p" ]; then cat "$DEV$p"; fi
+        ;;
       "mkdir -p "*|"chmod "*|"mv "*|"kill "*|"sync"*|"rm -f "*|"rm -rf "*|"touch "*|"grep "*|"pidof "*|"setsid "*|"test "*|"true"*|"wc -c "*)
         echo OK
         ;;

@@ -35,6 +35,10 @@ const (
 	DestUploaded    = "/userdata/e1wifi/state/uploaded"
 )
 
+// PenRecState is the live recording state the optional pen-side hook (PoC-C)
+// writes, under the e1sync state directory the clock helper already uses.
+const PenRecState = "/userdata/e1sync/state/recording"
+
 // componentsCommand is the one-shot health probe (Pen.swift:111-117).
 const componentsCommand = "echo SYNC=$(md5sum /userdata/e1sync/e1sync.sh 2>/dev/null | cut -c1-32); " +
 	"echo HOOK=$(md5sum /userdata/cfg/rockchip_test/auto_reboot.sh 2>/dev/null | cut -c1-32); " +

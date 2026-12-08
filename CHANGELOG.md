@@ -12,6 +12,14 @@ publishes the GitHub release.
 
 ## [Unreleased]
 
+### Added
+
+- Live recording state in the HTTP API. When the optional pen-side recorder
+  hook (see the `e1-re` repository) is installed, `GET /v1/status` carries a
+  `recorder` object (`recording`, `path`, `since`) and `GET /v1/events` streams
+  a `recording` event each time recording starts or stops. A pen without the
+  hook omits both, so nothing changes for it.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

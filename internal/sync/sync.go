@@ -27,6 +27,10 @@ const (
 	EventFailed    = "failed"
 	EventSkipped   = "skipped"
 	EventClock     = "clock"
+	// EventRecording marks the pen starting or stopping a recording, published
+	// by the optional pen-side hook (PoC-C) and relayed by the server's
+	// recorder watcher. Fields carry "recording", "path" and "since".
+	EventRecording = "recording"
 )
 
 // Event is one progress line. Fields carries kind-specific values.

@@ -247,6 +247,7 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 			go s.forwardPenEvents(ctx)
 		}
 	}
+	go s.watchRecorder(ctx)
 	errc := make(chan error, 1)
 	go func() {
 		s.log.Printf("[info] e1ctl listening on http://%s", ln.Addr().String())
@@ -293,6 +294,58 @@ func (s *Server) forwardPenEvents(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		}
+	}
+}
+
+// watchRecorder polls the pen's live recording state and broadcasts a
+// "recording" event to SSE subscribers whenever it changes. It is how the
+// optional pen-side hook (PoC-C) reaches Home Assistant in near real time,
+// complementing the polled /v1/status field. A pen without the hook publishes
+// nothing, and a pen that disconnects is re-picked on the next tick.
+func (s *Server) watchRecorder(ctx context.Context) {
+	const interval = 2 * time.Second
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	var (
+		dev  *e1.Device
+		last *e1.RecorderState
+	)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if dev == nil {
+			d, err := e1.Pick(ctx, s.adb, s.cfg.Device)
+			if err != nil {
+				continue
+			}
+			dev = &d
+			last = nil // state is unknown after a (re)connect
+		}
+		rec, err := e1.ReadRecorderState(ctx, s.adb, *dev)
+		if err != nil {
+			dev = nil // device vanished; re-pick on the next tick
+			continue
+		}
+		if rec == nil {
+			continue // hook not installed: nothing to publish
+		}
+		if last != nil && last.Recording == rec.Recording && last.Path == rec.Path {
+			continue
+		}
+		last = rec
+		s.hub.broadcast(e1sync.Event{
+			Time:   time.Now(),
+			Kind:   e1sync.EventRecording,
+			Device: dev.SN,
+			Fields: map[string]any{
+				"recording": rec.Recording,
+				"path":      rec.Path,
+				"since":     rec.Since,
+			},
+		})
 	}
 }
 
