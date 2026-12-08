@@ -7,8 +7,8 @@
 
 一个用 Go 编写的程序，通过 **USB（adb）** 控制 **搜狗 E1** 录音笔。它既可以作为
 CLI 供人在无图形界面的机器上使用，也可以作为本地 HTTP 服务，让 Home Assistant、
-同步守护进程或网页界面调用同一套操作；同时提供跨平台的桌面 GUI（`e1gui`），
-支持 Linux 和 Windows —— 见第 7 节。
+同步守护进程或网页界面调用同一套操作；同时提供桌面 GUI：Linux 和 Windows 上的
+`e1gui`、macOS 上的 `e1app` —— 见第 7 节。
 
 范围仅限 USB/adb。WiFi 邮箱管理（OSS 凭据、心跳）有意不纳入范围；笔端的 WiFi
 *上传器*仍可通过 USB 安装。
@@ -366,6 +366,10 @@ curl -sN http://127.0.0.1:8787/v1/events
 否则在同一进程内启动引擎并监听 `server.addr`。运行它不需要 root/管理员权限，
 也不需要 systemd 单元。
 
+在 macOS 上，同一引擎有它自己的前端 **`e1app`** —— 一个用
+[Wails](https://wails.io) 构建的原生 `.app` —— 见
+[7.3](#73-macos-桌面应用e1app)。
+
 构建与运行见 [QUICKSTART.zh-CN.md](QUICKSTART.zh-CN.md) 第 8 步。在 Linux 上，
 二进制在运行时才打开 X11/Wayland，而不是链接它们：`GOGUI_WAYLAND=0` 在 Wayland
 桌面上强制使用 X11，`GOGUI_RENDERER=soft` 在没有可用 GPU 上下文时使用 CPU 渲染器。
@@ -400,47 +404,102 @@ PingFang SC）；见 `docs/e1gui.md`。
 
 设计与实现说明位于 `notes/14-e1gui-design.md` 和 `docs/e1gui.md`。
 
-### 7.2 macOS 桌面应用（e1app）
+### 7.3 macOS 桌面应用（e1app）
 
 `app/` 是基于同一引擎的 macOS 桌面前端，打包为原生 `.app`，界面采用
-WebView（基于 [Wails v2](https://wails.io)）。它在进程内嵌引擎，通过 Go
-绑定与前端通信，既不需要运行中的 `e1ctl serve`，也不占用 HTTP 端口。它读取
-与 `e1ctl` 相同的配置；全新 macOS 安装时的默认值为：录音目录
-`~/Music/E1录音`、状态库 `~/.local/share/e1ctl/e1.db`，并自动在 PATH 或
-常见路径（Homebrew / Android Studio）中查找 `adb`。
+WebView（基于 [Wails v2](https://wails.io)），与录音笔自身的屏幕一样使用
+中文。它在进程内嵌引擎，通过 Go 绑定与前端通信，既不需要运行中的 `e1ctl
+serve`，也不占用 HTTP 端口。它是独立的 Go 模块（`module e1ctl/app`，
+`replace e1ctl => ../`），因此主仓库仍能保持 `CGO_ENABLED=0` 构建。
 
-构建与运行（需要 CGO，与仓库其它部分不同）：
+#### 7.3.1 安装
 
+**发布包中不含 e1app**——发布归档只包含 Linux 和 Windows 的 `e1ctl` 与
+`e1gui`——而且它需要 CGO，与仓库其它部分不同。请在将要运行它的 Mac 上构建：
+
+| 要求 | 原因 |
+|---|---|
+| macOS，Apple 芯片**或** Intel | `sherpa-onnx-go-macos` 为两种架构都提供预编译库 |
+| Go 1.26+ 与 Xcode 命令行工具（`xcode-select --install`） | 语音引擎是 CGO |
+| Node.js 与 npm | `wails build` 会为前端执行 `npm install` 和 `npm run build` |
+| `adb`（Android platform-tools） | 应用会在 `PATH`、Homebrew 和 Android Studio 的常见位置查找它 |
+
+```sh
+go install github.com/wailsapp/wails/v2/cmd/wails@latest   # 只需一次
+cd app
+wails build -platform darwin
+open build/bin/e1app.app          # 或把 .app 拖进 /Applications
 ```
-cd app && wails build -platform darwin
-open build/bin/e1app.app
+
+该 bundle 未做公证，从网络下载来的副本需要手动放行一次（右键 → **打开**），
+或者：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/e1app.app
 ```
 
-该应用是独立 Go 模块（`module e1ctl/app`，`replace e1ctl => ../`），主仓库
-仍保持 `CGO_ENABLED=0` 构建。
+**没有 Wails CLI 时**——当 `wails` 本身装不上时——先构建前端，再直接运行该
+模块。`frontend/dist` 被 git 忽略，而 `go:embed` 需要它存在；Wails 的 macOS
+代码还会调用 `UTType`，CLI 会替你链接这个框架，所以需要手动加上：
 
-录音行的操作比同步多了四个：**播放**在应用内用播放器条预览（播放/暂停、拖动
-进度、已播时间、倍速）；**重命名**修改库内标题；**AI**打开转写与总结弹窗；
-**目录**在访达中定位文件。预览由应用自身的 asset server 直接串流，不经过任何
-外部播放器。
+```sh
+cd app/frontend && npm install && npm run build
+cd ..
+CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -tags production -o e1app .
+./e1app
+```
 
-### 7.3 播放、重命名与 AI（e1app）
+#### 7.3.2 首次运行
 
-- **播放**：由应用自身提供（asset server 上的 `GET /audio?id=<id>`，落到一个
-  处理器，用 store 解析 id 并以 `http.ServeFile` 串流文件）。若笔端生成了降噪
-  `.mp3`，则优先播放它。
-- **重命名**：写的是本地库标题，笔端自带标题不受影响。
-- **转写**：离线进行，使用 `sherpa-onnx` + **SenseVoiceSmall**（int8 ONNX）。
-  首次使用时把模型与 Silero VAD 下载到 `ai.model_dir`，长录音按 VAD 静音切分
-  后逐段解码。需要 macOS 构建（`CGO_ENABLED=1`）；两个模型文件取自 GitHub 上
-  `k2-fsa/sherpa-onnx` 的 release，默认经国内可用的 GitHub 代理下载
-  （`ai.model_mirror` 可覆盖），链路中断后会续传而不是重新开始。
-- **总结**：以已保存的转写文本作为提示词，调用本地 **Ollama**（`/api/chat`）
-  或兼容 OpenAI 的 **DeepSeek**（`/chat/completions`）；`ai.summary_backend:
-  auto` 会优先使用可连通的 Ollama，没有时回退到配置了 key 的 DeepSeek。转写与
-  总结都按录音存进 `ai_notes` 表，并在列表行上显示（`已转写` / `已总结`）。
+它读取与 `e1ctl` 相同的配置（§3.1）。在 macOS 上，按用户的默认路径为：
 
-转写与总结是串行的：同一时刻只跑一个任务，进度通过 `ai` 事件上报给界面。
+| | macOS |
+|---|---|
+| 配置 | `~/Library/Application Support/e1ctl/config.yaml` |
+| 状态库 | `~/.local/share/e1ctl/e1.db` |
+| 音频 | `~/Music/E1录音` |
+| 模型 | `~/.local/share/e1ctl/models` |
+
+配置文件不存在也没关系——每个取值都会回退到 §3.1 中的默认值。这里没有
+`--config` 参数；如需改变这些位置，请使用 `E1CTL_CONFIG`、`E1CTL_AUDIO_DIR`、
+`E1CTL_STORE_PATH` 或 `E1CTL_AI_MODEL_DIR`。
+
+#### 7.3.3 使用
+
+1. 在开启 adb 的情况下用 USB 连接录音笔，然后点击顶栏的 **刷新**。设备卡片变为
+   绿色，并显示电量、可用空间、笔端时钟、WiFi 状态、固件版本和录音数量。
+2. **立即同步**会拷贝新的录音；**试运行**只列出同步会拷贝的内容，不写入任何
+   文件。
+3. 三个标签页分别承载两个列表和日志：**录音笔**（仍在笔上）、**本地已下载**
+   （本地库）和 **同步记录**（同步日志）。
+4. **录音笔**中的一行提供该条录音的 **下载**。**本地已下载**中的一行提供四个
+   操作：**播放**、**AI**、**重命名** 和 **目录**。
+5. **播放**会在窗口底部打开播放器条——播放/暂停、可拖动的进度条、已播与总
+   时长，以及 0.75×–2× 倍速。它通过应用自身的 asset server 串流文件
+   （`GET /audio?id=<id>`，用 store 解析 id 并提供文件），因此不涉及任何外部
+   播放器；若笔端在 `.wav` 旁生成了降噪 `.mp3`，则优先播放它。
+6. **重命名**修改库内标题，笔端自带标题不受影响。**目录**在访达中定位文件。
+7. 顶栏的 **信息** 显示版本、正在使用的 `adb`、录音目录、状态库、时区和笔的
+   序列号。
+
+#### 7.3.4 转写与总结
+
+**AI** 打开转写与总结弹窗：
+
+- **下载语音模型**首次使用时获取语音模型——体积数百兆，链路中断后会续传而不是
+  重新开始。弹窗中的「语音模型」一行会显示它们是否已就绪。
+- **开始转写**离线运行识别器，使用 `sherpa-onnx` + **SenseVoiceSmall**（int8
+  ONNX），位于 `ai.model_dir` 下。长录音会按 Silero VAD 的静音切分后逐段解码，
+  进度通过 `ai` 事件上报给界面。两个模型文件都取自 GitHub 上
+  `k2-fsa/sherpa-onnx` 的 release，经国内可用的 GitHub 代理下载
+  （`ai.model_mirror` 可覆盖）。
+- **生成总结**以已保存的转写文本作为提示词，调用本地 **Ollama**
+  （`/api/chat`）或兼容 OpenAI 的 **DeepSeek**（`/chat/completions`）；
+  `ai.summary_backend: auto` 会优先使用可连通的 Ollama，没有时回退到配置了 key
+  的 DeepSeek。要在启动前设置 `E1CTL_DEEPSEEK_API_KEY` 才能使用 API 后端。
+
+转写与总结都按录音存进 `ai_notes` 表，并在列表行上显示（`已转写` / `已总结`），
+也可以从弹窗中复制出来。转写与总结是串行的：同一时刻只跑一个任务。
 
 ---
 

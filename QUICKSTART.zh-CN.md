@@ -129,7 +129,8 @@ adb，然后用 [zadig](https://zadig.akeo.ie/) 给录音笔的 **ADB Interface*
 选择 E1 的 ADB Interface，把驱动替换为 **WinUSB**。这个一次性步骤需要管理员权限。
 然后启动 `e1gui.exe`。细节见 [README 第 7 节](README.zh-CN.md#7-桌面-guie1gui)。
 
-**macOS：** `app/` 是同一引擎的 Wails `.app`（需要 CGO，Apple 芯片）：
+**macOS：** `app/` 是同一引擎的 Wails `.app`，需在将要运行它的 Mac 上从源码构建
+（需要 CGO；Apple 芯片或 Intel 均可）—— 它**不在**发布包中：
 
 ```sh
 go install github.com/wailsapp/wails/v2/cmd/wails@latest   # 一次性
@@ -140,7 +141,7 @@ open build/bin/e1app.app
 除同步外，它的列表行还能在应用内预览录音、重命名，并打开 **AI** 弹窗：离线转写
 （SenseVoiceSmall，首次使用时下载）以及用本地 Ollama 或 DeepSeek API 生成总结。
 想用 API 后端，启动前设置 `E1CTL_DEEPSEEK_API_KEY`。见
-[README 7.3 节](README.zh-CN.md#73-播放重命名与-aie1app)。
+[README 7.3 节](README.zh-CN.md#73-macos-桌面应用e1app)。
 
 ## 9. 保持运行（可选）
 

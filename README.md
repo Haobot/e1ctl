@@ -8,7 +8,7 @@
 A single Go program that controls a **Sogou E1** recorder over **USB (adb)**.
 It runs as a CLI for a human on a headless box, as a local HTTP server so Home
 Assistant, a sync daemon or a web UI can drive the same operations, and as a
-cross-platform desktop GUI (`e1gui`) on Linux and Windows — see
+desktop GUI — `e1gui` on Linux and Windows, `e1app` on macOS — see
 [7](#7-desktop-guie1gui).
 
 Scope is USB/adb only. WiFi mailbox management (OSS credentials, heartbeat) is
@@ -385,6 +385,9 @@ Linux and Windows. It attaches to an already-running `e1ctl serve` when there
 is one, otherwise it starts the engine in-process on `server.addr`. Running it
 needs no root/admin privileges and no systemd unit.
 
+On macOS the same engine has its own front end, **`e1app`** — a native `.app`
+built with [Wails](https://wails.io) — see [7.3](#73-macos-desktop-app-e1app).
+
 Build and run it with [QUICKSTART.md](QUICKSTART.md) §8. On Linux the binary
 opens X11/Wayland at run time instead of linking them: `GOGUI_WAYLAND=0` forces
 X11 on a Wayland desktop and `GOGUI_RENDERER=soft` uses the CPU renderer when no
@@ -423,56 +426,114 @@ Sans CJK SC on Linux, Microsoft YaHei on Windows, PingFang SC on macOS); see
 The design and implementation notes live in `notes/14-e1gui-design.md` and
 `docs/e1gui.md`.
 
-### 7.2 macOS desktop app (e1app)
+### 7.3 macOS desktop app (e1app)
 
-`app/` is a macOS desktop front end for the same engine, packaged as a native
-`.app` with a WebView UI (built with [Wails v2](https://wails.io)). It embeds
-the engine in-process and talks to it through Go bindings, so it needs neither
-a running `e1ctl serve` nor an open HTTP port. It reads the same configuration
-as `e1ctl`; on a fresh macOS install the defaults are `~/Music/E1录音` for
-audio, `~/.local/share/e1ctl/e1.db` for the store, and it finds `adb` on PATH
-or in the usual Homebrew / Android Studio locations.
+`app/` is the macOS front end for the same engine: a native `.app` with a
+WebView UI (built with [Wails v2](https://wails.io)), labelled in Chinese like
+the pen's own screen. It embeds the engine in-process and talks to it through Go
+bindings, so it needs neither a running `e1ctl serve` nor an open HTTP port. It
+is a separate Go module (`module e1ctl/app`, `replace e1ctl => ../`) so the main
+repo keeps building `CGO_ENABLED=0`.
 
-Build and run it with `go` (needs CGO, unlike the rest of the repo):
+#### 7.3.1 Install
 
+**e1app is not in the release archives** — those carry `e1ctl` and `e1gui` for
+Linux and Windows — and it needs CGO, unlike the rest of the repo. Build it on
+the Mac that will run it:
+
+| Requirement | Why |
+|---|---|
+| macOS, Apple silicon **or** Intel | `sherpa-onnx-go-macos` ships prebuilt libraries for both architectures |
+| Go 1.26+ and the Xcode command line tools (`xcode-select --install`) | the speech engine is CGO |
+| Node.js and npm | `wails build` runs `npm install` and `npm run build` for the front end |
+| `adb` (Android platform-tools) | the app looks on `PATH`, in Homebrew and in the Android Studio locations |
+
+```sh
+go install github.com/wailsapp/wails/v2/cmd/wails@latest   # once
+cd app
+wails build -platform darwin
+open build/bin/e1app.app          # or drag the bundle into /Applications
 ```
-cd app && wails build -platform darwin
-open build/bin/e1app.app
+
+The bundle is not notarised, so a copy that arrived over the network needs one
+confirmation (right-click → **Open**), or:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/e1app.app
 ```
 
-The app is a separate Go module (`module e1ctl/app`, `replace e1ctl => ../`) so
-the main repo keeps building `CGO_ENABLED=0`.
+**Without the Wails CLI** — when `wails` itself will not install — build the
+front end first and run the module directly. `frontend/dist` is git-ignored and
+`go:embed` needs it to exist; Wails' macOS code also calls `UTType`, which the
+CLI links for you, so add that framework by hand:
 
-Its recording rows add four actions on top of sync: **播放** previews the file in
-the app with a player bar (play/pause, seeking, elapsed time, speed); **重命名**
-changes the library title; **AI** opens the transcript and summary dialog; and
-**目录** reveals the file in Finder. Preview streams over the app's own asset
-server, so no external player is involved.
+```sh
+cd app/frontend && npm install && npm run build
+cd ..
+CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -tags production -o e1app .
+./e1app
+```
 
-### 7.3 Playing, renaming and AI (e1app)
+#### 7.3.2 First run
 
-- **Playback** serves the recording from the app itself (`GET /audio?id=<id>`
-  on the asset server, which falls back to a handler that resolves the id
-  through the store and streams the file with `http.ServeFile`). The denoised
-  `.mp3` next to the `.wav` wins when the pen produced one.
-- **Rename** writes the local library title; the pen's own title is untouched.
-- **Transcription** is offline, with `sherpa-onnx` +
-  **SenseVoiceSmall** (int8 ONNX). The app downloads the model and the Silero
-  VAD on first use into `ai.model_dir`, splits long recordings on VAD silence
-  and decodes each utterance. Requires the Apple-silicon/macOS build of the
-  app (`CGO_ENABLED=1`); the two model files come from the
-  `k2-fsa/sherpa-onnx` release on GitHub, fetched through a GitHub proxy that
-  works from mainland China (`ai.model_mirror` overrides it), with the download
-  resumed rather than restarted when the link drops.
-- **Summaries** take the stored transcript as the prompt and ask either a local
+It reads the same configuration as `e1ctl` (§3.1). On macOS the per-user
+defaults are:
+
+| | macOS |
+|---|---|
+| Config | `~/Library/Application Support/e1ctl/config.yaml` |
+| Store | `~/.local/share/e1ctl/e1.db` |
+| Audio | `~/Music/E1录音` |
+| Models | `~/.local/share/e1ctl/models` |
+
+A missing config file is fine — every value falls back to the default in §3.1.
+There is no `--config` flag; use `E1CTL_CONFIG`, `E1CTL_AUDIO_DIR`,
+`E1CTL_STORE_PATH` or `E1CTL_AI_MODEL_DIR` to move any of them.
+
+#### 7.3.3 Using it
+
+1. Connect the pen over USB with adb enabled, then click **刷新** in the top bar.
+   The device card turns green and shows battery, free space, the pen's clock,
+   WiFi state, firmware and the number of recordings.
+2. **立即同步** copies the recordings that are new; **试运行** lists what a sync
+   would copy and writes nothing.
+3. Three tabs hold the two lists and the log: **录音笔** (still on the pen),
+   **本地已下载** (the local library) and **同步记录** (the sync log).
+4. A row on **录音笔** offers **下载** for that one recording. A row in
+   **本地已下载** offers four actions: **播放**, **AI**, **重命名** and **目录**.
+5. **播放** opens the player bar at the foot of the window — play/pause, a
+   draggable seek bar, elapsed and total time, and 0.75×–2× speed. It streams
+   the file over the app's own asset server (`GET /audio?id=<id>`, which
+   resolves the id through the store and serves the file), so no external
+   player is involved; the denoised `.mp3` next to the `.wav` wins when the pen
+   produced one.
+6. **重命名** changes the library title and leaves the pen's own title alone.
+   **目录** reveals the file in Finder.
+7. **信息** in the top bar shows the version, the `adb` in use, the audio
+   directory, the store, the timezone and the pen serial.
+
+#### 7.3.4 Transcribe and summarise
+
+**AI** opens the transcription and summary dialog:
+
+- **下载语音模型** fetches the speech models on first use — hundreds of
+  megabytes, resumed rather than restarted if the link drops. The dialog's
+  语音模型 line says whether they are ready.
+- **开始转写** runs the recogniser offline, with `sherpa-onnx` +
+  **SenseVoiceSmall** (int8 ONNX) under `ai.model_dir`. Long recordings are
+  split on Silero VAD silence and decoded utterance by utterance, and the
+  progress is reported to the UI through an `ai` event. Both model files come
+  from the `k2-fsa/sherpa-onnx` release on GitHub, fetched through a GitHub
+  proxy that works from mainland China (`ai.model_mirror` overrides it).
+- **生成总结** takes the stored transcript as the prompt and asks either a local
   **Ollama** (`/api/chat`) or an OpenAI-compatible **DeepSeek**
   (`/chat/completions`) endpoint; `ai.summary_backend: auto` prefers a
-  reachable Ollama and falls back to DeepSeek when a key is set. Both the
-  transcript and the summary are stored per recording in the `ai_notes` table
-  and shown on the row (`已转写` / `已总结`).
+  reachable Ollama and falls back to DeepSeek when a key is set. Set
+  `E1CTL_DEEPSEEK_API_KEY` before launching to use the API backend.
 
-Transcription and summary are serialised: one job runs at a time, and progress
-is reported to the UI through an `ai` event.
+Both the transcript and the summary are stored per recording in the `ai_notes`
+table, shown on the row (`已转写` / `已总结`) and can be copied out of the
+dialog. Transcription and summary are serialised: one job runs at a time.
 
 ---
 
