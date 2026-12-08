@@ -192,62 +192,33 @@ export namespace main {
 	        this.device = source["device"];
 	    }
 	}
-	export class PullResult {
-	    wavPath: string;
-	    mp3Path: string;
+	export class LocalRecording {
+	    id: string;
+	    title: string;
+	    type: string;
+	    // Go type: time
+	    created: any;
+	    durationSec: number;
+	    size: number;
+	    localPath: string;
+	    status: string;
+	    timeUncertain: boolean;
 	
 	    static createFrom(source: any = {}) {
-	        return new PullResult(source);
+	        return new LocalRecording(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.wavPath = source["wavPath"];
-	        this.mp3Path = source["mp3Path"];
-	    }
-	}
-
-}
-
-export namespace store {
-	
-	export class Recording {
-	    ID: string;
-	    Serial: string;
-	    WavPath: string;
-	    Title: string;
-	    Type: string;
-	    // Go type: time
-	    Created: any;
-	    DurationSec: number;
-	    Size: number;
-	    LocalPath: string;
-	    TimeUncertain: boolean;
-	    Status: string;
-	    // Go type: time
-	    FirstSeen: any;
-	    // Go type: time
-	    Updated: any;
-	
-	    static createFrom(source: any = {}) {
-	        return new Recording(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.ID = source["ID"];
-	        this.Serial = source["Serial"];
-	        this.WavPath = source["WavPath"];
-	        this.Title = source["Title"];
-	        this.Type = source["Type"];
-	        this.Created = this.convertValues(source["Created"], null);
-	        this.DurationSec = source["DurationSec"];
-	        this.Size = source["Size"];
-	        this.LocalPath = source["LocalPath"];
-	        this.TimeUncertain = source["TimeUncertain"];
-	        this.Status = source["Status"];
-	        this.FirstSeen = this.convertValues(source["FirstSeen"], null);
-	        this.Updated = this.convertValues(source["Updated"], null);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.type = source["type"];
+	        this.created = this.convertValues(source["created"], null);
+	        this.durationSec = source["durationSec"];
+	        this.size = source["size"];
+	        this.localPath = source["localPath"];
+	        this.status = source["status"];
+	        this.timeUncertain = source["timeUncertain"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -267,6 +238,20 @@ export namespace store {
 		    }
 		    return a;
 		}
+	}
+	export class PullResult {
+	    wavPath: string;
+	    mp3Path: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PullResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.wavPath = source["wavPath"];
+	        this.mp3Path = source["mp3Path"];
+	    }
 	}
 
 }

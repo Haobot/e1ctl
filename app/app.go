@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os/exec"
 	"sync"
+	"time"
 
 	"e1ctl/internal/e1"
 	"e1ctl/internal/store"
@@ -172,17 +173,62 @@ func (a *App) Pull(rec e1.Recording) (PullResult, error) {
 		Timezone:    e.cfg.Timezone,
 		PullTimeout: e.cfg.PullTimeout.Duration(),
 	})
-	return PullResult{WavPath: wav, Mp3Path: mp3}, err
+	if err != nil {
+		return PullResult{WavPath: wav, Mp3Path: mp3}, err
+	}
+	// A manual pull must be remembered, exactly as a sync copy is, so a later
+	// sync does not treat the recording as new (mirrors `e1ctl pull`).
+	uncertain := rec.Created.IsZero() || rec.Created.Year() < 2024 || d.Clock == e1.ClockEstimated
+	_ = e.a.Store.UpsertRecording(a.ctx, store.Recording{
+		ID: rec.ID, Serial: d.Serial, WavPath: rec.WavPath, Title: rec.Title,
+		Type: rec.Type, Created: rec.Created, DurationSec: rec.Duration,
+		LocalPath: wav, TimeUncertain: uncertain, Status: store.StatusCopied,
+		Updated: time.Now().UTC(),
+	})
+	_ = e.a.Store.AddSet(a.ctx, d.Serial, store.SetHandled, e1.BaseName(rec.WavPath))
+	return PullResult{WavPath: wav, Mp3Path: mp3}, nil
+}
+
+// LocalRecording is a store recording shaped for the web UI: camelCase keys,
+// so the frontend does not have to know Go field names.
+type LocalRecording struct {
+	ID            string    `json:"id"`
+	Title         string    `json:"title"`
+	Type          string    `json:"type"`
+	Created       time.Time `json:"created"`
+	DurationSec   int       `json:"durationSec"`
+	Size          int64     `json:"size"`
+	LocalPath     string    `json:"localPath"`
+	Status        string    `json:"status"`
+	TimeUncertain bool      `json:"timeUncertain"`
 }
 
 // LocalRecordings is the store's view of everything this host has seen,
 // including the copied status and the on-disk paths.
-func (a *App) LocalRecordings() ([]store.Recording, error) {
+func (a *App) LocalRecordings() ([]LocalRecording, error) {
 	e, err := a.engine()
 	if err != nil {
 		return nil, err
 	}
-	return e.a.Store.ListRecordings(a.ctx, store.Filter{})
+	rows, err := e.a.Store.ListRecordings(a.ctx, store.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LocalRecording, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, LocalRecording{
+			ID:            r.ID,
+			Title:         r.Title,
+			Type:          r.Type,
+			Created:       r.Created,
+			DurationSec:   r.DurationSec,
+			Size:          r.Size,
+			LocalPath:     r.LocalPath,
+			Status:        r.Status,
+			TimeUncertain: r.TimeUncertain,
+		})
+	}
+	return out, nil
 }
 
 // OpenFile opens a local file with the system default application (the wav

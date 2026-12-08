@@ -225,6 +225,24 @@ function syncMsg(text, isErr) {
 
 /* ---------- 数据加载 ---------- */
 
+// Go 的 omitempty 会让空切片不出现在 JSON 里，取长度前统一兜底
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+function summaryText(sum, dryRun) {
+    const parts = [];
+    if (dryRun) {
+        parts.push(`将复制 ${sum.copied + sum.added} 条`);
+    } else {
+        parts.push(`新增 ${sum.added} 条，复制 ${sum.copied} 条`);
+    }
+    if (sum.before) parts.push(`跳过 ${sum.before} 条历史录音（可逐条点「下载」取回）`);
+    if (sum.stillRecording) parts.push(`${sum.stillRecording} 条仍在录制`);
+    if (sum.tooShort) parts.push(`${sum.tooShort} 条过短`);
+    const failed = arr(sum.failed);
+    if (failed.length) parts.push(`失败 ${failed.length} 条`);
+    return (dryRun ? '试运行完成：' : '同步完成：') + parts.join('，');
+}
+
 async function loadAll() {
     let st = null, recs = null, locals = null;
     try { st = await App.Status(); } catch (err) { console.error('Status', err); }
@@ -253,19 +271,12 @@ async function loadAll() {
 async function runSync(dryRun) {
     els.btnSync.disabled = true;
     els.btnDry.disabled = true;
-    const label = dryRun ? '试运行同步' : '同步中';
-    syncMsg(label + '…');
+    syncMsg(dryRun ? '试运行中…' : '同步中…');
     try {
         const sum = await App.Sync(dryRun);
-        if (dryRun) {
-            const plan = (sum.plan || []).length;
-            syncMsg(`试运行完成：将复制 ${sum.copied + sum.added} 条` +
-                (sum.skipped.length ? `，跳过 ${sum.skipped.length} 条` : '') +
-                (sum.failed.length ? `，失败 ${sum.failed.length} 条` : ''));
-        } else {
-            syncMsg(`同步完成：新增 ${sum.added}，复制 ${sum.copied}` +
-                (sum.failed.length ? `，失败 ${sum.failed.length}` : ''));
-        }
+        const text = summaryText(sum, dryRun);
+        syncMsg(text, arr(sum.failed).length > 0);
+        addLog('done', text);
     } catch (err) {
         syncMsg('同步失败：' + err, true);
         addLog('error', '同步失败: ' + err);
@@ -293,20 +304,13 @@ EventsOn('sync', (e) => {
     if (e.fields) {
         if (e.fields.file) msg += ' ' + e.fields.file;
         if (e.fields.count != null) msg += `（${e.fields.count}/${e.fields.total}）`;
-        if (e.summary) { /* noop */ }
+        if (e.fields.error) msg += ' ' + e.fields.error;
     }
     addLog(e.kind, `[${fmtTime(new Date())}] ${msg}`);
     if (e.fields && e.fields.summary) {
-        const s = e.fields.summary;
-        syncMsg(drySummary(s), e.kind === 'failed');
+        syncMsg(summaryText(e.fields.summary, false), e.kind === 'failed');
     }
 });
-
-function drySummary(s) {
-    return `同步完成：新增 ${s.added}，复制 ${s.copied}` +
-        (s.failed && s.failed.length ? `，失败 ${s.failed.length}` : '') +
-        (s.skipped && s.skipped.length ? `，跳过 ${s.skipped.length}` : '');
-}
 
 /* ---------- 交互 ---------- */
 
