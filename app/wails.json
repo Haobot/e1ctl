@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "e1app",
+  "outputfilename": "e1app",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "e1ctl contributors",
+    "productName": "搜狗E1录音管理",
+    "productVersion": "0.2.0",
+    "copyright": "Copyright (C) 2026 e1ctl contributors"
+  },
+  "author": {
+    "name": "Nowhere_X",
+    "email": "haobot@foxmail.com"
+  }
+}

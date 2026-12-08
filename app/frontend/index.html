@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>搜狗E1录音管理</title>
+</head>
+<body>
+<div id="app">
+    <!-- 顶栏 -->
+    <header class="topbar">
+        <div class="brand">
+            <span class="logo-dot"></span>
+            <h1>搜狗 E1 录音管理</h1>
+            <span class="version" id="version"></span>
+        </div>
+        <div class="topbar-actions">
+            <button class="btn ghost" id="btn-config">信息</button>
+            <button class="btn ghost" id="btn-refresh">刷新</button>
+        </div>
+    </header>
+
+    <!-- 设备卡片 -->
+    <section class="card device-card" id="device-card">
+        <div class="device-head">
+            <div class="device-name">
+                <span class="status-dot" id="device-dot"></span>
+                <span id="device-title">未连接</span>
+            </div>
+            <div class="device-actions">
+                <button class="btn primary" id="btn-sync">立即同步</button>
+                <button class="btn ghost" id="btn-dryrun">试运行</button>
+            </div>
+        </div>
+        <div class="device-stats" id="device-stats">
+            <span class="stat"><i class="ic">⚡</i><b id="st-battery">—</b></span>
+            <span class="stat"><i class="ic">💾</i><b id="st-free">—</b></span>
+            <span class="stat"><i class="ic">🕐</i><b id="st-clock">—</b></span>
+            <span class="stat"><i class="ic">📡</i><b id="st-wifi">—</b></span>
+            <span class="stat"><i class="ic">📻</i><b id="st-fw">—</b></span>
+            <span class="stat"><i class="ic">🎙</i><b id="st-count">—</b></span>
+        </div>
+        <div class="sync-msg" id="sync-msg" hidden></div>
+    </section>
+
+    <!-- 选项卡 -->
+    <div class="tabs">
+        <button class="tab active" data-tab="pen">录音笔</button>
+        <button class="tab" data-tab="local">本地已下载</button>
+        <button class="tab" data-tab="log">同步记录</button>
+    </div>
+
+    <!-- 录音列表 -->
+    <section class="list" id="panel-pen">
+        <div class="list-empty" id="pen-empty" hidden>
+            <p id="pen-empty-text">点击「刷新」发现录音笔</p>
+        </div>
+        <table class="rlist" id="pen-table" hidden>
+            <thead>
+            <tr>
+                <th class="c-title">标题 / 时间</th>
+                <th class="c-dur">时长</th>
+                <th class="c-type">类型</th>
+                <th class="c-ops">操作</th>
+            </tr>
+            </thead>
+            <tbody id="pen-body"></tbody>
+        </table>
+    </section>
+
+    <section class="list" id="panel-local" hidden>
+        <div class="list-empty" id="local-empty" hidden><p id="local-empty-text">还没有下载过录音</p></div>
+        <table class="rlist" id="local-table" hidden>
+            <thead>
+            <tr>
+                <th class="c-title">标题 / 时间</th>
+                <th class="c-dur">时长</th>
+                <th class="c-state">状态</th>
+                <th class="c-ops">操作</th>
+            </tr>
+            </thead>
+            <tbody id="local-body"></tbody>
+        </table>
+    </section>
+
+    <section class="list" id="panel-log" hidden>
+        <div class="log-box" id="log-box"></div>
+    </section>
+
+    <!-- 信息弹窗 -->
+    <dialog id="info-dialog">
+        <div class="dialog-head">应用信息<button class="dialog-close" id="info-close">×</button></div>
+        <div class="dialog-body" id="info-body"></div>
+    </dialog>
+
+    <footer class="foot">
+        <span id="foot-hint">将搜狗 E1 录音笔通过 USB 连接电脑后，点击「刷新」</span>
+    </footer>
+</div>
+<script src="./src/main.js" type="module"></script>
+</body>
+</html>

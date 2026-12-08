@@ -399,6 +399,26 @@ Sans CJK SC on Linux, Microsoft YaHei on Windows, PingFang SC on macOS); see
 The design and implementation notes live in `notes/14-e1gui-design.md` and
 `docs/e1gui.md`.
 
+### 7.2 macOS desktop app (e1app)
+
+`app/` is a macOS desktop front end for the same engine, packaged as a native
+`.app` with a WebView UI (built with [Wails v2](https://wails.io)). It embeds
+the engine in-process and talks to it through Go bindings, so it needs neither
+a running `e1ctl serve` nor an open HTTP port. It reads the same configuration
+as `e1ctl`; on a fresh macOS install the defaults are `~/Music/E1录音` for
+audio, `~/.local/share/e1ctl/e1.db` for the store, and it finds `adb` on PATH
+or in the usual Homebrew / Android Studio locations.
+
+Build and run it with `go` (needs CGO, unlike the rest of the repo):
+
+```
+cd app && wails build -platform darwin
+open build/bin/e1app.app
+```
+
+The app is a separate Go module (`module e1ctl/app`, `replace e1ctl => ../`) so
+the main repo keeps building `CGO_ENABLED=0`.
+
 ---
 
 ## 8. Behaviour reproduced from the macOS app
@@ -527,6 +547,7 @@ full notices.
 ```
 cmd/e1ctl/            CLI and HTTP server entry point
 cmd/e1gui/            desktop GUI entry point (Linux + Windows)
+app/                  macOS desktop app (Wails v2 WebView, separate Go module)
 internal/adb/         adb exec wrapper (timeouts, cancellation, no shell strings)
 internal/config/      YAML + environment configuration, path expansion
 internal/e1/          detect, status, recordings, pull, programs, clock

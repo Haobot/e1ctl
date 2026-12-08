@@ -377,6 +377,25 @@ PingFang SC）；见 `docs/e1gui.md`。
 
 设计与实现说明位于 `notes/14-e1gui-design.md` 和 `docs/e1gui.md`。
 
+### 7.2 macOS 桌面应用（e1app）
+
+`app/` 是基于同一引擎的 macOS 桌面前端，打包为原生 `.app`，界面采用
+WebView（基于 [Wails v2](https://wails.io)）。它在进程内嵌引擎，通过 Go
+绑定与前端通信，既不需要运行中的 `e1ctl serve`，也不占用 HTTP 端口。它读取
+与 `e1ctl` 相同的配置；全新 macOS 安装时的默认值为：录音目录
+`~/Music/E1录音`、状态库 `~/.local/share/e1ctl/e1.db`，并自动在 PATH 或
+常见路径（Homebrew / Android Studio）中查找 `adb`。
+
+构建与运行（需要 CGO，与仓库其它部分不同）：
+
+```
+cd app && wails build -platform darwin
+open build/bin/e1app.app
+```
+
+该应用是独立 Go 模块（`module e1ctl/app`，`replace e1ctl => ../`），主仓库
+仍保持 `CGO_ENABLED=0` 构建。
+
 ---
 
 ## 8. 从 macOS 应用复刻的行为
@@ -496,6 +515,7 @@ BUILD_FIXTURE=1 go test ./internal/e1 -run TestBuildFixture   # 重新生成 fix
 ```
 cmd/e1ctl/            CLI 与 HTTP 服务入口
 cmd/e1gui/            桌面 GUI 入口（Linux + Windows）
+app/                  macOS 桌面应用（Wails v2 WebView，独立 Go 模块）
 internal/adb/         adb 执行封装（超时、取消、不拼接 shell 字符串）
 internal/config/      YAML + 环境变量配置、路径展开
 internal/e1/          检测、状态、录音、拉取、程序、时钟

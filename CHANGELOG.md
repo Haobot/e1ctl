@@ -12,6 +12,14 @@ publishes the GitHub release.
 
 ## [Unreleased]
 
+### Added
+
+- `app/`, a macOS desktop front end (`e1app`): a native `.app` with a Wails v2
+  WebView UI that embeds the engine in-process and talks to it through Go
+  bindings — device status, pen recording list, one-click and dry-run sync,
+  single-recording download, playback and reveal-in-Finder. It is a separate
+  Go module (`e1ctl/app`) so the main repo keeps building `CGO_ENABLED=0`.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
