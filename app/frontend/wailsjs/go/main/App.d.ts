@@ -4,9 +4,13 @@ import {main} from '../models';
 import {e1} from '../models';
 import {sync} from '../models';
 
+export function AIStatus():Promise<main.AIStatus>;
+
 export function AppInfo():Promise<main.AppInfo>;
 
 export function Devices():Promise<Array<e1.Device>>;
+
+export function DownloadModels():Promise<void>;
 
 export function LocalRecordings():Promise<Array<main.LocalRecording>>;
 
@@ -14,12 +18,20 @@ export function OpenFile(arg1:string):Promise<void>;
 
 export function Pull(arg1:e1.Recording):Promise<main.PullResult>;
 
+export function RecordingNote(arg1:string):Promise<main.NoteView>;
+
 export function Recordings():Promise<Array<e1.Recording>>;
 
 export function Reveal(arg1:string):Promise<void>;
 
+export function SetRecordingTitle(arg1:string, arg2:string):Promise<void>;
+
 export function Status():Promise<e1.Status>;
+
+export function SummarizeRecording(arg1:string):Promise<string>;
 
 export function Sync(arg1:boolean):Promise<sync.Summary>;
 
 export function SyncRunning():Promise<boolean>;
+
+export function TranscribeRecording(arg1:string):Promise<string>;

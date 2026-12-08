@@ -65,10 +65,36 @@ type Config struct {
 	Server         Server   `yaml:"server"`
 	MDNS           MDNS     `yaml:"mdns"`
 	Pen            Pen      `yaml:"pen"`
+	AI             AI       `yaml:"ai"`
 	StorePath      string   `yaml:"store_path"`
 	LogLevel       string   `yaml:"log_level"`
 	PullTimeout    Duration `yaml:"pull_timeout"`
 	ADBTimeout     Duration `yaml:"adb_timeout"`
+}
+
+// AI is the speech-to-text and summarisation section. Speech-to-text is
+// always local (sherpa-onnx + SenseVoiceSmall, CPU only); only the summary
+// needs a model, and SummaryBackend picks where it runs.
+type AI struct {
+	// Language is the SenseVoice language: auto, zh, en, ja, ko or yue.
+	Language string `yaml:"language"`
+	// ModelDir overrides where the speech models are cached. Empty means the
+	// per-user data directory (see DefaultModelDir).
+	ModelDir string `yaml:"model_dir"`
+	// SummaryBackend is auto, ollama, deepseek or off. auto prefers a
+	// reachable local Ollama and falls back to DeepSeek when a key is set.
+	SummaryBackend string `yaml:"summary_backend"`
+	OllamaURL      string `yaml:"ollama_url"`
+	OllamaModel    string `yaml:"ollama_model"`
+	DeepSeekURL    string `yaml:"deepseek_url"`
+	DeepSeekModel  string `yaml:"deepseek_model"`
+	// DeepSeekKey is sent as the bearer token. Prefer the
+	// E1CTL_DEEPSEEK_API_KEY environment variable so the key stays out of the
+	// config file; this field is the fallback for a locked-down machine.
+	DeepSeekKey string `yaml:"deepseek_api_key"`
+	// Timeout caps one summarisation request; speech-to-text has no timeout
+	// because a long recording legitimately takes minutes.
+	Timeout Duration `yaml:"timeout"`
 }
 
 // Server is the HTTP API section.
@@ -156,6 +182,15 @@ func Default() Config {
 			ConnectTimeout: Duration(5 * time.Second),
 			TTL:            Duration(time.Hour),
 		},
+		AI: AI{
+			Language:       "auto",
+			SummaryBackend: "auto",
+			OllamaURL:      "http://127.0.0.1:11434",
+			OllamaModel:    "qwen2.5:7b",
+			DeepSeekURL:    "https://api.deepseek.com",
+			DeepSeekModel:  "deepseek-chat",
+			Timeout:        Duration(300 * time.Second),
+		},
 		LogLevel:    "info",
 		PullTimeout: Duration(1800 * time.Second),
 		ADBTimeout:  Duration(120 * time.Second),
@@ -197,6 +232,13 @@ func dataDir() string {
 		return "."
 	}
 	return filepath.Join(home, ".local", "share")
+}
+
+// DefaultModelDir is where the speech-to-text models are cached. It is a
+// per-user data directory, so the models survive a rebuild and never end up
+// inside the repository.
+func DefaultModelDir() string {
+	return filepath.Join(dataDir(), "e1ctl", "models")
 }
 
 // LoadFrom reads a specific config file and applies environment overrides.
@@ -260,6 +302,19 @@ func applyEnv(cfg *Config) {
 	set("E1CTL_PEN_SERVICE", &cfg.Pen.Service)
 	set("E1CTL_PEN_DOMAIN", &cfg.Pen.Domain)
 	set("E1CTL_PEN_INTERFACE", &cfg.Pen.Interface)
+	set("E1CTL_AI_LANGUAGE", &cfg.AI.Language)
+	set("E1CTL_AI_MODEL_DIR", &cfg.AI.ModelDir)
+	set("E1CTL_AI_SUMMARY_BACKEND", &cfg.AI.SummaryBackend)
+	set("E1CTL_OLLAMA_URL", &cfg.AI.OllamaURL)
+	set("E1CTL_OLLAMA_MODEL", &cfg.AI.OllamaModel)
+	set("E1CTL_DEEPSEEK_URL", &cfg.AI.DeepSeekURL)
+	set("E1CTL_DEEPSEEK_MODEL", &cfg.AI.DeepSeekModel)
+	set("E1CTL_DEEPSEEK_API_KEY", &cfg.AI.DeepSeekKey)
+	if v, ok := os.LookupEnv("E1CTL_AI_TIMEOUT"); ok {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.AI.Timeout = Duration(d)
+		}
+	}
 	if v, ok := os.LookupEnv("E1CTL_PEN_ENABLED"); ok {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Pen.Enabled = b
@@ -369,10 +424,35 @@ func applyDefaults(cfg *Config) {
 	if cfg.ADBTimeout <= 0 {
 		cfg.ADBTimeout = Duration(120 * time.Second)
 	}
+	if cfg.AI.Language == "" {
+		cfg.AI.Language = "auto"
+	}
+	if cfg.AI.SummaryBackend == "" {
+		cfg.AI.SummaryBackend = "auto"
+	}
+	if cfg.AI.OllamaURL == "" {
+		cfg.AI.OllamaURL = "http://127.0.0.1:11434"
+	}
+	if cfg.AI.OllamaModel == "" {
+		cfg.AI.OllamaModel = "qwen2.5:7b"
+	}
+	if cfg.AI.DeepSeekURL == "" {
+		cfg.AI.DeepSeekURL = "https://api.deepseek.com"
+	}
+	if cfg.AI.DeepSeekModel == "" {
+		cfg.AI.DeepSeekModel = "deepseek-chat"
+	}
+	if cfg.AI.Timeout <= 0 {
+		cfg.AI.Timeout = Duration(300 * time.Second)
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "."
 	}
+	if cfg.AI.ModelDir == "" {
+		cfg.AI.ModelDir = DefaultModelDir()
+	}
+	cfg.AI.ModelDir = expandHome(cfg.AI.ModelDir, home)
 	if cfg.AudioDir == "" {
 		cfg.AudioDir = filepath.Join(home, "Music", "E1录音")
 	}
@@ -434,6 +514,19 @@ func (c Config) Validate() error {
 	}
 	if _, err := c.MDNS.InstanceOrDefault(); err != nil {
 		return err
+	}
+	switch c.AI.Language {
+	case "auto", "zh", "en", "ja", "ko", "yue":
+	default:
+		return fmt.Errorf("ai.language %q must be auto, zh, en, ja, ko or yue", c.AI.Language)
+	}
+	switch c.AI.SummaryBackend {
+	case "auto", "ollama", "deepseek", "off":
+	default:
+		return fmt.Errorf("ai.summary_backend %q must be auto, ollama, deepseek or off", c.AI.SummaryBackend)
+	}
+	if c.AI.Timeout <= 0 {
+		return fmt.Errorf("ai.timeout must be positive")
 	}
 	for k, v := range c.MDNS.TXT {
 		if k == "" || strings.Contains(k, "=") {

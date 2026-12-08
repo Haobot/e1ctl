@@ -13,7 +13,7 @@ import (
 // currentSchemaVersion is the schema version this binary writes. The base
 // schema in store.go is version 1; the migrations below bring an older
 // database up to this version.
-const currentSchemaVersion = 3
+const currentSchemaVersion = 4
 
 // schemaVersionKey is the meta key holding the applied schema version.
 const schemaVersionKey = "schema_version"
@@ -55,6 +55,20 @@ var migrations = []struct {
 			   transport TEXT,
 			   addr TEXT,
 			   last_seen TEXT
+			 )`,
+		},
+	},
+	{
+		version: 4,
+		statements: []string{
+			`CREATE TABLE IF NOT EXISTS ai_notes(
+			   id TEXT PRIMARY KEY,
+			   transcript TEXT,
+			   transcript_lang TEXT,
+			   transcript_at TEXT,
+			   summary TEXT,
+			   summary_model TEXT,
+			   summary_at TEXT
 			 )`,
 		},
 	},

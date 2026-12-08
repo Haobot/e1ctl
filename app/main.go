@@ -25,6 +25,9 @@ func main() {
 		MinHeight: 640,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
+			// Wails serves the embedded bundle first and falls back to the
+			// handler, which is how the in-app player reaches /audio.
+			Handler: app.AudioHandler(),
 		},
 		BackgroundColour: &options.RGBA{R: 245, G: 247, B: 250, A: 1},
 		OnStartup:        app.startup,

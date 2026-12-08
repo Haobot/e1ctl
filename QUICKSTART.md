@@ -133,6 +133,20 @@ Devices*, select the E1's ADB Interface, replace the driver with **WinUSB**. Thi
 one-time step needs administrator rights. Then start `e1gui.exe`. See
 [README §7](README.md#7-desktop-guie1gui) for the details.
 
+**macOS:** `app/` is a Wails `.app` for the same engine (CGO, Apple silicon):
+
+```sh
+go install github.com/wailsapp/wails/v2/cmd/wails@latest   # once
+cd app && wails build -platform darwin
+open build/bin/e1app.app
+```
+
+Besides sync, its rows preview a recording in the app, rename it, and open an
+**AI** dialog that transcribes offline (SenseVoiceSmall, downloaded on first use)
+and summarises with a local Ollama or the DeepSeek API. Set
+`E1CTL_DEEPSEEK_API_KEY` before launching if you want the API backend. See
+[README §7.3](README.md#73-playing-renaming-and-ai-e1app).
+
 ## 9. Keep it running (optional)
 
 **As a service.** Install the user unit and enable it:

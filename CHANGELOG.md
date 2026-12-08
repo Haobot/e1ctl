@@ -12,13 +12,35 @@ publishes the GitHub release.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
 ### Added
 
+- The `app/` desktop front end plays recordings in the app: a player bar with
+  play/pause, seeking, elapsed time and speed, served from the recording itself
+  through the Wails asset server, replacing "hand the file to the system
+  player".
+- Rename a recording from the app; the new title is stored in the library and
+  is what the list shows afterwards.
+- Offline speech-to-text with **SenseVoiceSmall** through `sherpa-onnx`
+  (CGO, macOS): models are downloaded on demand into the user's data directory,
+  long recordings are segmented with Silero VAD, and the result is stored per
+  recording (`transcript`).
+- Recording summaries from an LLM: **local Ollama** or the **DeepSeek API**,
+  chosen in `ai.summary_backend`, with the transcript as the prompt and the
+  result stored per recording (`summary`).
+- `ai:` configuration section (`language`, `model_dir`, `summary_backend`,
+  `ollama_url`, `ollama_model`, `deepseek_url`, `deepseek_model`,
+  `deepseek_api_key`) and `E1CTL_AI_*` environment overrides; the DeepSeek key
+  is never written to the store, and `E1CTL_DEEPSEEK_API_KEY` keeps it out of
+  the config file entirely.
+- Store schema v4: an `ai_notes` table holding the transcript, its language,
+  the summary and the model that produced it.
 - `app/`, a macOS desktop front end (`e1app`): a native `.app` with a Wails v2
   WebView UI that embeds the engine in-process and talks to it through Go
   bindings — device status, pen recording list, one-click and dry-run sync,
-  single-recording download, playback and reveal-in-Finder. It is a separate
-  Go module (`e1ctl/app`) so the main repo keeps building `CGO_ENABLED=0`.
+  single-recording download and reveal-in-Finder. It is a separate Go module
+  (`e1ctl/app`) so the main repo keeps building `CGO_ENABLED=0`.
 
 ## [0.2.0] - 2026-12-02
 

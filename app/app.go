@@ -24,6 +24,9 @@ type App struct {
 	ctx context.Context
 	eng *Engine
 	mu  sync.Mutex
+	// aiJob serialises the long AI jobs (model download, transcription,
+	// summary) so the speech model is never loaded twice at once.
+	aiJob sync.Mutex
 }
 
 // NewApp creates the backend. The engine starts in startup.
@@ -201,6 +204,11 @@ type LocalRecording struct {
 	LocalPath     string    `json:"localPath"`
 	Status        string    `json:"status"`
 	TimeUncertain bool      `json:"timeUncertain"`
+	// HasTranscript and HasSummary only say whether there is text to show; the
+	// text itself comes from RecordingNote, so listing the library does not
+	// carry every transcript.
+	HasTranscript bool `json:"hasTranscript"`
+	HasSummary    bool `json:"hasSummary"`
 }
 
 // LocalRecordings is the store's view of everything this host has seen,
@@ -214,8 +222,13 @@ func (a *App) LocalRecordings() ([]LocalRecording, error) {
 	if err != nil {
 		return nil, err
 	}
+	notes, err := e.a.Store.AINotes(a.ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]LocalRecording, 0, len(rows))
 	for _, r := range rows {
+		note := notes[r.ID]
 		out = append(out, LocalRecording{
 			ID:            r.ID,
 			Title:         r.Title,
@@ -226,6 +239,8 @@ func (a *App) LocalRecordings() ([]LocalRecording, error) {
 			LocalPath:     r.LocalPath,
 			Status:        r.Status,
 			TimeUncertain: r.TimeUncertain,
+			HasTranscript: note.HasTranscript(),
+			HasSummary:    note.HasSummary(),
 		})
 	}
 	return out, nil

@@ -68,3 +68,24 @@ log_level: info
 # A single file pull may take a long time on a slow cable.
 pull_timeout: 1800s
 adb_timeout: 120s
+
+# Speech-to-text and summaries. The e1app desktop front end downloads the
+# speech models on demand; the models are per-user, never in the repo.
+ai:
+  # SenseVoice language: auto, zh, en, ja, ko or yue.
+  language: auto
+  # Where the speech models live. Empty = ~/.local/share/e1ctl/models.
+  model_dir: ""
+  # Summary engine: auto (reachable Ollama, else DeepSeek), ollama, deepseek
+  # or off.
+  summary_backend: auto
+  ollama_url: http://127.0.0.1:11434
+  ollama_model: qwen2.5:7b
+  # Any OpenAI-compatible endpoint works; DeepSeek is the default.
+  deepseek_url: https://api.deepseek.com
+  deepseek_model: deepseek-chat
+  # Leave empty and export E1CTL_DEEPSEEK_API_KEY instead, so the key stays
+  # out of this file.
+  deepseek_api_key: ""
+  # Caps one summary request; transcription has no timeout.
+  timeout: 300s
