@@ -330,7 +330,10 @@ func installUploader(ctx context.Context, c *adb.Client, d Device, creds Credent
 }
 
 func installAtvv(ctx context.Context, c *adb.Client, d Device, logf LogFunc) (string, error) {
-	stop := "mkdir -p " + DestAtvvDir + "; kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; true"
+	// rm -f clears a stale file at the directory path (e.g. an earlier manual
+	// drop of the binary), which would otherwise make mkdir a no-op and the
+	// push fail with "Not a directory".
+	stop := "kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; rm -f " + DestAtvvDir + "; mkdir -p " + DestAtvvDir + "; true"
 	if _, err := c.Shell(ctx, d.Serial, stop); err != nil {
 		return "", err
 	}
