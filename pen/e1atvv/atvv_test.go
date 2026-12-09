@@ -64,3 +64,13 @@ func TestAudioSyncNotifyLayout(t *testing.T) {
 		t.Fatalf("predictor=%d step=%d, want -2/5", pred, b[6])
 	}
 }
+
+func TestKeyEventNotifyLayout(t *testing.T) {
+	// 0E <key> <pressed>: Mark pressed=1, Stop pressed=0.
+	if b := keyEventNotify(remoteKeyMark, true); len(b) != 3 || b[0] != controlKey || b[1] != remoteKeyMark || b[2] != 1 {
+		t.Fatalf("mark press = %v, want [0E 01 01]", b)
+	}
+	if b := keyEventNotify(remoteKeyStop, false); len(b) != 3 || b[1] != remoteKeyStop || b[2] != 0 {
+		t.Fatalf("stop release = %v, want [0E 02 00]", b)
+	}
+}

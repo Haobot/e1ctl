@@ -25,6 +25,13 @@ publishes the GitHub release.
   installs the boot hook, so the daemon starts on every boot. `programs list`
   reports it by MD5 like the other scripts, and the HTTP API accepts `atvv` on
   install/start/uninstall.
+- Mark/Stop keys on the `atvv` daemon. While the pen is not recording, the Mark
+  key is relayed as the host's OK button (Enter) and Stop as its Back button
+  (Backspace); holding Stop repeats the deletion at the host's configurable
+  key-mapping cadence. They travel as a new ATVV control frame (`0E <key>
+  <pressed>`), and the daemon reads the pen's recording state so those two keys
+  keep their stock meaning while it records. The evdev key codes are
+  configurable with `-mark-key` (default 2) and `-stop-key` (default 3).
 - Live recording state in the HTTP API. When the optional pen-side recorder
   hook (see the `e1-re` repository) is installed, `GET /v1/status` carries a
   `recorder` object (`recording`, `path`, `since`) and `GET /v1/events` streams

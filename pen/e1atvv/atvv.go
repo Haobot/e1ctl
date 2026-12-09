@@ -30,6 +30,16 @@ const (
 	controlMicOpen     = 0x08 // legacy "open mic, wait for ACK" (not used here)
 	controlAudioSync   = 0x0A // ADPCM decoder reset to explicit predictor/step
 	controlCaps        = 0x0B // GET_CAPS answer
+	controlKey         = 0x0E // Mark/Stop key press or release (see keyEventNotify)
+)
+
+// Remote key ids carried in a controlKey frame. The host maps these to its
+// Xiaomi remote buttons: Mark is its OK button (natural: Enter) and Stop its
+// Back button (natural: Backspace); holding Stop then repeats the Backspace at
+// the host's configurable long-press cadence.
+const (
+	remoteKeyMark = 0x01
+	remoteKeyStop = 0x02
 )
 
 // codec16kHz is the only codec the host accepts (bit for the 16 kHz mask).
@@ -72,4 +82,15 @@ func audioSyncNotify(predictor int16, stepIndex byte) []byte {
 		controlAudioSync, 0x00, 0x00, 0x00,
 		byte(uint16(predictor) >> 8), byte(uint16(predictor)), stepIndex,
 	}
+}
+
+// keyEventNotify builds a Mark/Stop key press or release frame: 0E <key>
+// <pressed>. It does not take part in the voice (stream/press) state machine;
+// the host turns it into its OK/Back button semantics.
+func keyEventNotify(key byte, pressed bool) []byte {
+	var p byte
+	if pressed {
+		p = 0x01
+	}
+	return []byte{controlKey, key, p}
 }

@@ -318,7 +318,11 @@ false` to turn this off.
   `RC-XXXX`, and relays the record key's press/release as the ATVV voice button.
   A host that speaks that profile — e.g. **VoiceStickPlus** on macOS — then sees
   the pen as a Bluetooth voice remote: a long press on the record key starts
-  voice input, and the audio is recognised and typed on the host. The key is
+  voice input, and the audio is recognised and typed on the host. While the pen
+  is not recording, the Mark key sends Enter and the Stop key sends Backspace,
+  and holding Stop repeats the deletion at the host's key-mapping cadence (the
+  daemon reads the pen's recording state, so those two keys keep their stock
+  meaning while it records). The key is
   debounced on the pen, and the daemon re-registers its advert after BlueZ frees
   it, so the host can reconnect. Installing it also installs the boot hook, so
   the daemon starts on every boot. This is USB-deployed (`e1ctl programs install

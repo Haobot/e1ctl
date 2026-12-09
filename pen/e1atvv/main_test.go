@@ -4,6 +4,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -73,5 +75,84 @@ func TestKeyDebouncerIgnoresAutorepeat(t *testing.T) {
 	})
 	if presses != 1 || releases != 0 {
 		t.Fatalf("autorepeat: presses=%d releases=%d, want 1/0", presses, releases)
+	}
+}
+
+// TestPenRecordingAtMissingIsIdle: a pen without the recorder hook (no state
+// file) reads as not recording, so the Mark/Stop relays still fire.
+func TestPenRecordingAtMissingIsIdle(t *testing.T) {
+	if penRecordingAt(filepath.Join(t.TempDir(), "absent")) {
+		t.Fatal("missing state file must read as not recording")
+	}
+}
+
+// TestPenRecordingAtParsesFlag: the recording flag is honoured; malformed bytes
+// fall back to not recording.
+func TestPenRecordingAtParsesFlag(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"recording", `{"recording":true,"path":"/x","since":1}`, true},
+		{"idle", `{"recording":false}`, false},
+		{"malformed", "not json", false},
+	}
+	for _, tc := range cases {
+		path := filepath.Join(dir, tc.name)
+		if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+			t.Fatalf("write %s: %v", tc.name, err)
+		}
+		if got := penRecordingAt(path); got != tc.want {
+			t.Fatalf("%s: penRecordingAt=%v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestKeyRelayGatesOnRecording: while the pen is recording the relay stays
+// silent; once idle it forwards press/release edges.
+func TestKeyRelayGatesOnRecording(t *testing.T) {
+	recording := true
+	r := &keyRelay{key: remoteKeyStop, recording: func() bool { return recording }}
+	var frames [][]byte
+	notify := func(f [][]byte) { frames = append(frames, f...) }
+
+	r.press(notify)
+	r.release(notify)
+	if len(frames) != 0 {
+		t.Fatalf("recording mode must stay silent, got %v", frames)
+	}
+
+	recording = false
+	r.press(notify)
+	r.release(notify)
+	if len(frames) != 2 || frames[0][1] != remoteKeyStop || frames[0][2] != 1 || frames[1][2] != 0 {
+		t.Fatalf("idle mode must forward press+release, got %v", frames)
+	}
+}
+
+// TestKeyRelayPairsReleaseAcrossRecordingStart: a press forwarded while idle is
+// still paired with its release even if recording starts mid-press, so the host
+// never sees a stuck key-down.
+func TestKeyRelayPairsReleaseAcrossRecordingStart(t *testing.T) {
+	recording := false
+	r := &keyRelay{key: remoteKeyMark, recording: func() bool { return recording }}
+	var frames [][]byte
+	notify := func(f [][]byte) { frames = append(frames, f...) }
+
+	r.press(notify) // idle: forwarded
+	recording = true
+	r.release(notify) // recording now, but the press was forwarded → still release
+	if len(frames) != 2 || frames[0][2] != 1 || frames[1][2] != 0 {
+		t.Fatalf("release must pair with the forwarded press, got %v", frames)
+	}
+
+	// A press that was suppressed during recording produces no stray release.
+	frames = nil
+	r.press(notify)
+	r.release(notify)
+	if len(frames) != 0 {
+		t.Fatalf("suppressed press must not emit a release, got %v", frames)
 	}
 }

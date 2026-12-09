@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"flag"
 	"io"
 	"log"
@@ -41,10 +42,12 @@ func main() {
 	device := flag.String("device", "hw:2,0", "ALSA capture device (the PDM mic array on card 2)")
 	rate := flag.Int("rate", 16000, "capture sample rate (Hz)")
 	channels := flag.Int("channels", 8, "capture channel count (the PDM array only opens with 2-8)")
-	settleMs := flag.Int("settle-ms", 120, "discard this many ms of capture at each stream start (PDM power-on transient)")
 	evdevPath := flag.String("evdev", "/dev/input/event3", "input device with the record key")
 	recordKey := flag.Int("record-key", 4, "evdev key code of the record key")
+	markKey := flag.Int("mark-key", 2, "evdev key code of the Mark key")
+	stopKey := flag.Int("stop-key", 3, "evdev key code of the Stop key")
 	frameBytes := flag.Int("frame", defaultFrameBytes, "ADPCM frame size advertised in CAPS")
+	settleMs := flag.Int("settle-ms", 120, "discard this many ms of capture at each stream start (PDM power-on transient)")
 	flag.Parse()
 
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
@@ -61,15 +64,22 @@ func main() {
 	var held bool
 	var holdTimer *time.Timer
 
-	onTx := func(b []byte) {
-		mu.Lock()
-		frames := session.handleTx(b)
-		mu.Unlock()
+	// notifyControls sends Control notifies to the host. Callers run on the
+	// session's serialising goroutines; periph is assigned before any key or TX
+	// callback can fire.
+	notifyControls := func(frames [][]byte) {
 		for _, f := range frames {
 			if err := periph.notifyControl(f); err != nil {
 				log.Printf("e1atvv: control notify: %v", err)
 			}
 		}
+	}
+
+	onTx := func(b []byte) {
+		mu.Lock()
+		frames := session.handleTx(b)
+		mu.Unlock()
+		notifyControls(frames)
 	}
 
 	p, err := startAtvv(dbus.ObjectPath(*adapter), *name, onTx)
@@ -104,11 +114,7 @@ func main() {
 		frames := session.press()
 		mu.Unlock()
 		log.Printf("e1atvv: record key pressed")
-		for _, f := range frames {
-			if err := periph.notifyControl(f); err != nil {
-				log.Printf("e1atvv: control notify: %v", err)
-			}
-		}
+		notifyControls(frames)
 		// Delay opening the microphone: a quick tap is the pen's own recorder's
 		// start/pause toggle, and the PDM array is the very microphone that
 		// recorder uses, so grabbing it on a tap makes the pen's recording fail
@@ -127,11 +133,7 @@ func main() {
 		frames := session.release()
 		mu.Unlock()
 		log.Printf("e1atvv: record key released")
-		for _, f := range frames {
-			if err := periph.notifyControl(f); err != nil {
-				log.Printf("e1atvv: control notify: %v", err)
-			}
-		}
+		notifyControls(frames)
 		holdMu.Lock()
 		held = false
 		if holdTimer != nil {
@@ -142,8 +144,22 @@ func main() {
 		holdMu.Unlock()
 	}
 
+	markRelay := &keyRelay{key: remoteKeyMark, recording: penRecording}
+	stopRelay := &keyRelay{key: remoteKeyStop, recording: penRecording}
+
 	go func() {
-		if err := watchKeys(*evdevPath, uint16(*recordKey), press, release); err != nil {
+		handlers := map[uint16]keyHandlers{
+			uint16(*recordKey): {onPress: press, onRelease: release},
+			uint16(*markKey): {
+				onPress:   func() { markRelay.press(notifyControls) },
+				onRelease: func() { markRelay.release(notifyControls) },
+			},
+			uint16(*stopKey): {
+				onPress:   func() { stopRelay.press(notifyControls) },
+				onRelease: func() { stopRelay.release(notifyControls) },
+			},
+		}
+		if err := watchKeys(*evdevPath, handlers); err != nil {
 			log.Fatalf("e1atvv: watching %s: %v", *evdevPath, err)
 		}
 	}()
@@ -154,6 +170,58 @@ func main() {
 	log.Printf("e1atvv: shutting down")
 	capture.stop()
 	p.stop()
+}
+
+// penRecStatePath is where the optional pen-side recorder hook (PoC-C) records
+// whether the pen is recording (single-line JSON: recording/path/since). It is
+// absent on a pen that has no hook installed.
+const penRecStatePath = "/userdata/e1sync/state/recording"
+
+// penRecording reports whether the pen's own recorder is active. A missing,
+// unreadable or malformed state file counts as "not recording", so the Mark and
+// Stop relays work even without the recorder hook.
+func penRecording() bool { return penRecordingAt(penRecStatePath) }
+
+func penRecordingAt(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var st struct {
+		Recording bool `json:"recording"`
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		return false
+	}
+	return st.Recording
+}
+
+// keyRelay forwards Mark/Stop key edges to the host as ATVV key frames, but only
+// while the pen's own recorder is idle: in recording mode these keys keep their
+// stock meaning, so the daemon stays out of the way. A press forwarded while
+// idle is always followed by its release — even if recording starts in between —
+// so the host never sees a stuck key-down. The evdev reader is the only caller,
+// so no lock is needed.
+type keyRelay struct {
+	key       byte
+	recording func() bool // reports whether the pen's recorder is active
+	forwarded bool
+}
+
+func (r *keyRelay) press(notify func([][]byte)) {
+	if r.recording() {
+		return
+	}
+	notify([][]byte{keyEventNotify(r.key, true)})
+	r.forwarded = true
+}
+
+func (r *keyRelay) release(notify func([][]byte)) {
+	if !r.forwarded {
+		return
+	}
+	r.forwarded = false
+	notify([][]byte{keyEventNotify(r.key, false)})
 }
 
 // keyDebounce filters the contact bounce of the ADC record key. The raw device
@@ -203,29 +271,42 @@ func (d *keyDebouncer) fold(value int32, now time.Time) (press, release bool) {
 	return false, false
 }
 
-// watchKeys blocks reading evdev key events and calls onPress/onRelease on the
-// press and release edges of key (autorepeat is ignored, contact bounce is
-// debounced).
-func watchKeys(path string, key uint16, onPress, onRelease func()) error {
+// keyHandlers are the press/release callbacks for one watched key.
+type keyHandlers struct {
+	onPress   func()
+	onRelease func()
+}
+
+// watchKeys blocks reading evdev key events and calls the matching handler on
+// the press and release edges of each watched key code (autorepeat is ignored,
+// contact bounce is debounced per key).
+func watchKeys(path string, handlers map[uint16]keyHandlers) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 
-	d := keyDebouncer{window: keyDebounce}
+	debouncers := make(map[uint16]*keyDebouncer, len(handlers))
+	for code := range handlers {
+		debouncers[code] = &keyDebouncer{window: keyDebounce}
+	}
 	var ev inputEvent
 	for {
 		if err := binary.Read(f, binary.LittleEndian, &ev); err != nil {
 			return err
 		}
-		if ev.Type != evKey || ev.Code != key {
+		if ev.Type != evKey {
 			continue
 		}
-		if press, release := d.fold(ev.Value, time.Now()); press {
-			onPress()
+		h, ok := handlers[ev.Code]
+		if !ok {
+			continue
+		}
+		if press, release := debouncers[ev.Code].fold(ev.Value, time.Now()); press {
+			h.onPress()
 		} else if release {
-			onRelease()
+			h.onRelease()
 		}
 	}
 }
@@ -258,6 +339,10 @@ func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *s
 	if channels < 1 {
 		channels = 1
 	}
+	settleFrames := cm.rate * cm.settleMs / 1000
+	if settleFrames < 0 {
+		settleFrames = 0
+	}
 	cmd := exec.Command("arecord",
 		"-D", cm.device, "-f", "S16_LE", "-r", strconv.Itoa(cm.rate),
 		"-c", strconv.Itoa(channels), "-t", "raw", "-q", "-")
@@ -274,10 +359,6 @@ func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *s
 	cm.cmd = cmd
 	cm.done = make(chan struct{})
 	done := cm.done
-	settleFrames := cm.rate * cm.settleMs / 1000
-	if settleFrames < 0 {
-		settleFrames = 0
-	}
 	log.Printf("e1atvv: capturing from %s at %d Hz, %d ch (settle %d ms)", cm.device, cm.rate, channels, cm.settleMs)
 	go func() {
 		readPCM(stdout, p, session, mu, channels, settleFrames)
@@ -313,20 +394,26 @@ const channelWeightFloor = 1e-6
 // to mono and feeds the session in ~20 ms chunks, emitting one ADPCM frame per
 // whole frame's worth.
 //
-// The pen's live microphone is the PDM array: it only opens with several
-// channels, but of the 8 it reports ~6 are real mics arranged as three
-// coherent pairs (0,1)(2,3)(4,5) pointing slightly apart, and 2 are dead
-// (steady digital silence). A flat average over all 8 is wrong twice over: it
-// dilutes the real mics by 6/8 and it phase-cancels the three pairs against
-// each other (their signals add with unrelated phase, so the sum loses energy
-// instead of gaining it) — measured ~7 dB of SNR lost. Instead each channel is
-// weighted by its AC energy over the block, so a dead channel contributes
-// nothing and the coherent mics dominate; the weights vary every 20 ms so the
-// array follows whichever mic the speaker is nearest.
+// The pen's live microphone is the PDM array, which only opens with several
+// channels. Two properties of that array shape the downmix:
 //
-// settleFrames samples are discarded at the start: the PDM array saturates for
-// a few ms the instant it powers up (every time arecord opens the device) and
-// rings down over ~160 ms — the audible "thump" at the head of every clip.
+//   - It exposes more channels than it has live microphones (the E1 reports 8
+//     but only ~6 carry signal; the rest read digital silence). Including them
+//     dilutes the live ones.
+//   - The live microphones face different directions, so a source arrives at
+//     each with a different phase. A flat average cancels the signal across
+//     them while the array's shared-clock noise stays correlated (so it does
+//     not average down), costing several dB of SNR versus the best microphone.
+//
+// So instead of a flat average the channels are combined per ~20 ms block by
+// their AC energy: the block is dominated by whichever microphones face the
+// source, while silent or anti-phase channels contribute almost nothing. This
+// recovers most of the array gain a beamformer would, without a DOA search.
+//
+// settleFrames samples are dropped before any audio is emitted: the PDM array
+// emits a large low-frequency burst when it powers up (every capture re-opens
+// it), saturating its first tens of milliseconds. Streaming that makes an
+// audible thump at the start of each recording, so it is discarded here.
 func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mutex, channels, settleFrames int) {
 	const chunkFrames = 320 // 20 ms at 16 kHz
 	if channels < 1 {
@@ -338,6 +425,7 @@ func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mu
 	frameBytes := channels * 2
 	buf := make([]byte, chunkFrames*frameBytes)
 	mono := make([]int16, chunkFrames)
+
 	// Drop the array's power-on transient before streaming anything.
 	for remaining := settleFrames; remaining > 0; {
 		n := chunkFrames
@@ -349,8 +437,9 @@ func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mu
 		}
 		remaining -= n
 	}
-	sum := make([]float64, channels)
-	energy := make([]float64, channels)
+
+	sum := make([]float64, channels)    // per-channel block sum, reused
+	energy := make([]float64, channels) // per-channel block AC energy (= weight)
 	for {
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return
@@ -369,8 +458,10 @@ func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mu
 		}
 		total := 0.0
 		for c := 0; c < channels; c++ {
+			// AC energy: Σ(x-μ)² = Σx² - μ·Σx. Remove it before weighting so a
+			// channel's DC bias cannot inflate its share.
 			mean := sum[c] / chunkFrames
-			e := energy[c] - mean*sum[c] // AC energy = Σx² - μΣx
+			e := energy[c] - mean*sum[c]
 			if e < 0 {
 				e = 0
 			}
