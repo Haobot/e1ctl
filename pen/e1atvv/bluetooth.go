@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/prop"
@@ -69,9 +70,16 @@ type atvvPeripheral struct {
 	mu                sync.Mutex
 	audioSubscribed   bool
 	controlSubscribed bool
+	stopping          bool
 	lastValue         map[dbus.ObjectPath][]byte
 
 	objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+
+	// reAdv coalesces re-advertise requests: BlueZ calls Advertisement.Release
+	// when it frees the advertising instance (e.g. after the host disconnects),
+	// and a peripheral that wants to stay reachable must register again. A
+	// buffered channel of one keeps repeated releases from piling up goroutines.
+	reAdv chan struct{}
 }
 
 // startAtvv connects to the system bus, exports the ATVV GATT application and
@@ -91,6 +99,7 @@ func startAtvv(adapter dbus.ObjectPath, localName string, onTx func([]byte)) (*a
 		advPath:   advPath,
 		onTxWrite: onTx,
 		lastValue: map[dbus.ObjectPath][]byte{},
+		reAdv:     make(chan struct{}, 1),
 	}
 
 	if err := p.exportObjects(localName); err != nil {
@@ -104,18 +113,64 @@ func startAtvv(adapter dbus.ObjectPath, localName string, onTx func([]byte)) (*a
 	}
 	log.Printf("e1atvv: GATT application registered at %s", p.appPath)
 
-	if call := adapterObj.Call(advManagerIface+".RegisterAdvertisement", 0,
-		p.advPath, map[string]dbus.Variant{}); call.Err != nil {
+	if err := p.registerAdvertisement(); err != nil {
 		_ = adapterObj.Call(gattManagerIface+".UnregisterApplication", 0, p.appPath)
-		return nil, fmt.Errorf("register advertisement: %w", call.Err)
+		return nil, fmt.Errorf("register advertisement: %w", err)
 	}
 	log.Printf("e1atvv: advertising as %q on %s", localName, adapter)
+
+	go p.advertisingSupervisor()
 
 	return p, nil
 }
 
+// registerAdvertisement (re)registers the LE advertisement at advPath. It is
+// safe to call again after BlueZ has released the previous instance.
+func (p *atvvPeripheral) registerAdvertisement() error {
+	adapterObj := p.conn.Object(bluezService, p.adapter)
+	return adapterObj.Call(advManagerIface+".RegisterAdvertisement", 0,
+		p.advPath, map[string]dbus.Variant{}).Err
+}
+
+// advertisingSupervisor re-registers the advertisement whenever BlueZ releases
+// it. Without this the pen goes dark the moment BlueZ frees the instance after
+// a host disconnect, and the host can never find it again.
+func (p *atvvPeripheral) advertisingSupervisor() {
+	for range p.reAdv {
+		if p.isStopping() {
+			return
+		}
+		// Give BlueZ a moment to finish tearing the old instance down.
+		time.Sleep(500 * time.Millisecond)
+		if p.isStopping() {
+			return
+		}
+		if err := p.registerAdvertisement(); err != nil {
+			log.Printf("e1atvv: re-register advertisement: %v", err)
+			time.Sleep(time.Second)
+			if p.isStopping() {
+				return
+			}
+			if err := p.registerAdvertisement(); err != nil {
+				log.Printf("e1atvv: re-register advertisement failed: %v", err)
+				continue
+			}
+		}
+		log.Printf("e1atvv: advertisement re-registered")
+	}
+}
+
+func (p *atvvPeripheral) isStopping() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.stopping
+}
+
 // stop unregisters the advertisement and the GATT application.
 func (p *atvvPeripheral) stop() {
+	p.mu.Lock()
+	p.stopping = true
+	p.mu.Unlock()
 	adapterObj := p.conn.Object(bluezService, p.adapter)
 	if call := adapterObj.Call(advManagerIface+".UnregisterAdvertisement", 0, p.advPath); call.Err != nil {
 		log.Printf("e1atvv: unregister advertisement: %v", call.Err)
@@ -235,7 +290,7 @@ func (p *atvvPeripheral) exportObjects(localName string) error {
 		}
 	}
 
-	if err := p.conn.Export(&advertisement{name: localName}, p.advPath, advertIface); err != nil {
+	if err := p.conn.Export(&advertisement{p: p}, p.advPath, advertIface); err != nil {
 		return fmt.Errorf("export advertisement: %w", err)
 	}
 	if _, err := prop.Export(p.conn, p.advPath, prop.Map{
@@ -364,10 +419,21 @@ func (d *gattDesc) WriteValue(value []byte, options map[string]dbus.Variant) *db
 
 // advertisement implements org.bluez.LEAdvertisement1.
 type advertisement struct {
-	name string
+	p *atvvPeripheral
 }
 
+// Release is called by BlueZ when it drops the advertising instance (typically
+// after the host disconnects). Schedule a re-register so the pen stays
+// discoverable, unless we are shutting down.
 func (a *advertisement) Release() *dbus.Error {
-	log.Printf("e1atvv: advertisement released by BlueZ")
+	if a.p.isStopping() {
+		log.Printf("e1atvv: advertisement released (shutting down)")
+		return nil
+	}
+	log.Printf("e1atvv: advertisement released by BlueZ, scheduling re-register")
+	select {
+	case a.p.reAdv <- struct{}{}:
+	default: // a re-register is already pending; coalesce
+	}
 	return nil
 }
