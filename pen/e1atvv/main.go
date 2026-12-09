@@ -37,8 +37,9 @@ type inputEvent struct {
 func main() {
 	adapter := flag.String("adapter", "/org/bluez/hci0", "BlueZ adapter object path")
 	name := flag.String("name", "RC-E101", "advertised name (host reads RC-XXXX from it)")
-	device := flag.String("device", "hw:0,0", "ALSA capture device")
+	device := flag.String("device", "hw:2,0", "ALSA capture device (the PDM mic array on card 2)")
 	rate := flag.Int("rate", 16000, "capture sample rate (Hz)")
+	channels := flag.Int("channels", 8, "capture channel count (the PDM array only opens with 2-8)")
 	evdevPath := flag.String("evdev", "/dev/input/event3", "input device with the record key")
 	recordKey := flag.Int("record-key", 4, "evdev key code of the record key")
 	frameBytes := flag.Int("frame", defaultFrameBytes, "ADPCM frame size advertised in CAPS")
@@ -68,7 +69,7 @@ func main() {
 	}
 	periph = p
 
-	capture := &captureManager{device: *device, rate: *rate}
+	capture := &captureManager{device: *device, rate: *rate, channels: *channels}
 
 	press := func() {
 		mu.Lock()
@@ -187,8 +188,9 @@ func watchKeys(path string, key uint16, onPress, onRelease func()) error {
 // microphone — its timer runs but no audio is captured. So the device is opened
 // on press and released on release.
 type captureManager struct {
-	device string
-	rate   int
+	device   string
+	rate     int
+	channels int
 
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -203,9 +205,13 @@ func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *s
 	if cm.cmd != nil {
 		return
 	}
+	channels := cm.channels
+	if channels < 1 {
+		channels = 1
+	}
 	cmd := exec.Command("arecord",
 		"-D", cm.device, "-f", "S16_LE", "-r", strconv.Itoa(cm.rate),
-		"-c", "2", "-t", "raw", "-q", "-")
+		"-c", strconv.Itoa(channels), "-t", "raw", "-q", "-")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		log.Printf("e1atvv: arecord pipe: %v", err)
@@ -219,9 +225,9 @@ func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *s
 	cm.cmd = cmd
 	cm.done = make(chan struct{})
 	done := cm.done
-	log.Printf("e1atvv: capturing from %s at %d Hz", cm.device, cm.rate)
+	log.Printf("e1atvv: capturing from %s at %d Hz, %d ch", cm.device, cm.rate, channels)
 	go func() {
-		readPCM(stdout, p, session, mu)
+		readPCM(stdout, p, session, mu, channels)
 		_ = cmd.Wait()
 		close(done)
 		log.Printf("e1atvv: arecord exited")
@@ -246,20 +252,29 @@ func (cm *captureManager) stop() {
 	}
 }
 
-// readPCM downmixes the interleaved stereo S16_LE stream to mono and feeds the
-// session in ~20 ms chunks, emitting one ADPCM frame per whole frame's worth.
-func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mutex) {
+// readPCM downmixes the interleaved S16_LE stream (channels samples per frame)
+// to mono and feeds the session in ~20 ms chunks, emitting one ADPCM frame per
+// whole frame's worth. The pen's live microphone is the PDM array, which only
+// opens with several channels; averaging them yields the mono stream.
+func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mutex, channels int) {
 	const chunkFrames = 320 // 20 ms at 16 kHz
-	buf := make([]byte, chunkFrames*4)
+	if channels < 1 {
+		channels = 1
+	}
+	frameBytes := channels * 2
+	buf := make([]byte, chunkFrames*frameBytes)
 	mono := make([]int16, chunkFrames)
 	for {
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return
 		}
 		for i := 0; i < chunkFrames; i++ {
-			l := int16(binary.LittleEndian.Uint16(buf[i*4:]))
-			rr := int16(binary.LittleEndian.Uint16(buf[i*4+2:]))
-			mono[i] = int16((int(l) + int(rr)) / 2)
+			sum := 0
+			base := i * frameBytes
+			for c := 0; c < channels; c++ {
+				sum += int(int16(binary.LittleEndian.Uint16(buf[base+c*2:])))
+			}
+			mono[i] = int16(sum / channels)
 		}
 		mu.Lock()
 		frames := session.feedPCM(mono)
