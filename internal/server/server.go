@@ -692,7 +692,7 @@ func (s *Server) handleProgramInstall(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleProgramStart(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
-	if kind != e1.KindClock && kind != e1.KindUploader {
+	if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindAtvv {
 		writeError(w, http.StatusBadRequest, "cannot start "+kind)
 		return
 	}
@@ -729,7 +729,7 @@ func (s *Server) handleProgramUninstall(w http.ResponseWriter, r *http.Request) 
 }
 
 func validKind(kind string) bool {
-	return kind == e1.KindClock || kind == e1.KindUploader || kind == e1.KindHook
+	return kind == e1.KindClock || kind == e1.KindUploader || kind == e1.KindHook || kind == e1.KindAtvv
 }
 
 // hub fans sync events out to SSE subscribers.

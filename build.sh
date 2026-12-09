@@ -9,6 +9,7 @@
 #   PEN_DIR=/path/to/yinloo/pen ./build.sh
 #
 # Set SKIP_UPLOADER=1 to keep the prebuilt copy in internal/assets unchanged.
+# SKIP_ATVV=1 likewise keeps the prebuilt BLE ATVV daemon.
 set -eu
 cd "$(dirname "$0")"
 
@@ -30,6 +31,18 @@ elif [ -n "$PEN_SRC" ]; then
     GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
     go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$tmp/e1wifi-arm64" .)
   cp "$tmp/e1wifi-arm64" internal/assets/e1wifi-arm64
+fi
+
+if [ "${SKIP_ATVV:-}" = "1" ]; then
+  echo "keeping the prebuilt atvv daemon in internal/assets"
+elif [ -f "$PWD/pen/e1atvv/main.go" ]; then
+  echo "rebuilding the pen atvv daemon from pen/e1atvv"
+  tmp2=$(mktemp -d)
+  (cd "$PWD/pen/e1atvv" && \
+    GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$tmp2/e1atvv-arm64" .)
+  cp "$tmp2/e1atvv-arm64" internal/assets/e1atvv-arm64
+  rm -rf "$tmp2"
 fi
 
 go build -trimpath -ldflags "-s -w" -o e1ctl ./cmd/e1ctl

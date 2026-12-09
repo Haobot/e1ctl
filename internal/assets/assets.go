@@ -17,7 +17,7 @@ import (
 // the pen's uploader is judged current or outdated (its file changes every build).
 const UploaderVersion = "1.2.2"
 
-//go:embed e1sync.sh auto_reboot.sh e1wifi-arm64
+//go:embed e1sync.sh auto_reboot.sh e1wifi-arm64 e1atvv-arm64
 var files embed.FS
 
 // Asset names as installed on the pen.
@@ -25,6 +25,7 @@ const (
 	ClockScript = "e1sync.sh"
 	Hook        = "auto_reboot.sh"
 	Uploader    = "e1wifi-arm64"
+	Atvv        = "e1atvv-arm64"
 )
 
 // Bytes returns the embedded copy of a bundled asset.
@@ -47,7 +48,7 @@ func MD5(name string) (string, error) {
 func UploaderMD5() (string, error) { return MD5(Uploader) }
 
 func init() {
-	for _, n := range []string{ClockScript, Hook, Uploader} {
+	for _, n := range []string{ClockScript, Hook, Uploader, Atvv} {
 		if _, err := files.ReadFile(n); err != nil {
 			panic(fmt.Sprintf("e1ctl: bundled asset %s missing: %v", n, err))
 		}

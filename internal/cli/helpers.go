@@ -95,9 +95,9 @@ func printStatus(cmd interface{ OutOrStdout() io.Writer }, st e1.Status) {
 	}
 	if st.Programs != nil {
 		p := st.Programs
-		fmt.Fprintf(w, "programs  clock=%s%s uploader=%s%s%s hook=%s\n",
+		fmt.Fprintf(w, "programs  clock=%s%s uploader=%s%s%s hook=%s atvv=%s%s\n",
 			p.Clock, running(p.ClockRunning), p.Uploader, running(p.UploaderRun),
-			versionSuffix(p.UploaderVer), p.Hook)
+			versionSuffix(p.UploaderVer), p.Hook, p.Atvv, running(p.AtvvRun))
 	}
 	fmt.Fprintf(w, "recordings %d\n", st.RecordingCount)
 	if st.LastSync != nil {

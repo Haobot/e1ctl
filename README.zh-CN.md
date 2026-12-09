@@ -60,6 +60,8 @@ adb devices -l
 | `/userdata/e1sync/state/clock_status` | `rtc_ok` / `synced` / `estimated` |
 | `/userdata/cfg/rockchip_test/auto_reboot.sh` | 开机钩子，由厂商的 `S98_lunch_init` 加载 |
 | `/userdata/e1wifi/e1wifi` | WiFi 上传器（可选；需要 OSS 凭据） |
+| `/userdata/e1atvv/e1atvv` | BLE ATVV 守护进程（可选；让笔以语音遥控器身份广播） |
+| `/userdata/e1atvv/e1atvv.log` | ATVV 守护进程的日志 |
 
 写入范围限于 `/userdata`（以及上面的厂商钩子路径）。`e1ctl` 绝不写入录音文件或
 数据库。
@@ -275,6 +277,7 @@ e1ctl programs list
 e1ctl programs install clock      # e1sync.sh + 开机钩子，然后启动
 e1ctl programs install hook       # 仅安装开机钩子（固件变更后修复用）
 e1ctl programs install uploader   # 需要环境中有 OSS 凭据
+e1ctl programs install atvv       # BLE 守护进程：让笔充当语音遥控器
 e1ctl programs start clock
 e1ctl programs uninstall clock
 ```
@@ -292,6 +295,12 @@ e1ctl programs uninstall clock
 - **hook** 让时钟脚本（以及已安装的上传器）在每次开机时启动。
 - **uploader** 是可选的。没有凭据时，`e1ctl` 会拒绝写入 `config.json`，
   而不是推一份坏配置。
+- **atvv** 是可选的。它在笔上运行一个小守护进程，注册一个 BLE 外设，以
+  `RC-XXXX` 名称广播小米遥控器（ATVV）档案，并把录音键的按下/松开转成 ATVV
+  语音按键。支持该档案的宿主机（如 macOS 上的 **VoiceStickPlus**）便会把笔
+  视为蓝牙语音遥控器：长按录音键即启动语音输入，音频在宿主机上识别并键入。
+  按键在笔端去抖，且守护进程会在 BlueZ 释放广播后重新注册，使宿主机能重连。
+  安装走 USB（`e1ctl programs install atvv`，不涉及蓝牙），但功能本身走蓝牙。
 
 ---
 
@@ -303,7 +312,7 @@ e1ctl status                     # 电量、时钟、WiFi、上传器、剩余�
 e1ctl list [--json] [--since …]  # 笔上的录音及同步状态
 e1ctl sync [--min-duration N] [--dry-run] [--device SERIAL]
 e1ctl pull <id> [--output DIR]   # 拷贝一条录音
-e1ctl programs list|install|uninstall|start <clock|uploader|hook>
+e1ctl programs list|install|uninstall|start <clock|uploader|hook|atvv>
 e1ctl serve [--addr 127.0.0.1:8787]
 e1ctl discover [--service _e1ctl._tcp] [--domain local.] [--interface IF] [--timeout 5s]
 e1ctl pens [--json]                  # 服务端的笔注册表
@@ -334,9 +343,9 @@ GET  /v1/pens/{serial|sn}
 POST /v1/pens/{serial|sn}/connect      # 手动对网络笔执行 `adb connect`
 DELETE /v1/pens/{serial|sn}            # 遗忘，并对网络笔断开连接
 GET  /v1/programs[?device=SERIAL]
-POST /v1/programs/{kind}/install       # kind: clock | uploader | hook
-POST /v1/programs/{kind}/start         # kind: clock | uploader
-DELETE /v1/programs/{kind}             # kind: clock | uploader | hook
+POST /v1/programs/{kind}/install       # kind: clock | uploader | hook | atvv
+POST /v1/programs/{kind}/start         # kind: clock | uploader | atvv
+DELETE /v1/programs/{kind}             # kind: clock | uploader | hook | atvv
 GET  /v1/events                        # SSE：同步进度 + 笔事件 + 录音
 ```
 
@@ -525,7 +534,7 @@ CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -tags production -o e1a
 | 时间不确定性 | 年份 < 2024 或 `clock_status == estimated` |
 | 笔的时钟 | 每次连接都与本机比较；偏差超过 `clock_max_drift` 或为 `estimated` 时用本机时间设置 |
 | 目标路径 | `<audio_dir>/<device>/yyyy-MM/<basename>`，最旧的优先 |
-| 笔端程序 | 时钟脚本和钩子按 MD5 比较；上传器按日志中的版本号比较 |
+| 笔端程序 | 时钟脚本、钩子与 ATVV 守护进程按 MD5 比较；上传器按日志中的版本号比较 |
 | 上传器通知 | 已拷贝的路径追加到 `/userdata/e1wifi/state/uploaded` |
 
 ## 9. 安全说明
@@ -564,18 +573,22 @@ SQLite 位于 `~/.local/share/e1ctl/e1.db`（纯 Go 驱动，WAL 模式）：已
 `internal/assets/e1wifi-arm64`，通过 Go 交叉编译 —— 不需要单独的工具链：
 
 ```sh
-./build.sh                  # 重建 arm64 上传器，然后构建 e1ctl
+./build.sh                  # 重建 arm64 程序，然后构建 e1ctl
 SKIP_UPLOADER=1 ./build.sh  # 保留预构建的 internal/assets/e1wifi-arm64
+SKIP_ATVV=1 ./build.sh      # 保留预构建的 internal/assets/e1atvv-arm64
 PEN_DIR=/path/to/yinloo/pen ./build.sh   # 从上游检出构建
 make pen-uploader           # 仅重建/嵌入上传器
 make refresh-uploader       # 同一目标，沿用旧名称
 make check-uploader         # 对照 pen/e1wifi 校验架构和版本
+make pen-e1atvv             # 仅重建/嵌入 ATVV 守护进程（pen/e1atvv）
+make check-e1atvv           # 校验嵌入的 ATVV 守护进程为 linux/arm64
 go build ./cmd/e1ctl        # 仅构建宿主机版本，使用当前资源
 make install                # 安装二进制、systemd 单元、udev 规则、示例配置
 ```
 
 `e1ctl` 二进制是静态的，并嵌入笔端程序（`e1sync.sh`、`auto_reboot.sh`、
-`e1wifi-arm64`），因此部署的机器不需要其他东西。
+`e1wifi-arm64`、`e1atvv-arm64`），因此部署的机器不需要其他东西。ATVV 守护进程
+源码以 vendor 形式放在 `pen/e1atvv`。
 
 为其他笔端程序做 Go 交叉编译同样只需要 Go 工具链：
 
@@ -640,7 +653,7 @@ internal/server/      HTTP API、认证、SSE
 internal/mdns/        mDNS/DNS-SD 广播与地址选择
 internal/cli/         cobra 命令树
 internal/gui/         GUI 应用：引擎连接/启动、视图、托盘、设置
-internal/assets/      嵌入的 e1sync.sh、auto_reboot.sh、e1wifi-arm64
+internal/assets/      嵌入的 e1sync.sh、auto_reboot.sh、e1wifi-arm64、e1atvv-arm64
 testdata/             假 adb、合成数据库、golden JSON
 examples/e1-hello/    原生菜单示例应用
 examples/e1-discovery/ 笔端 mDNS 浏览器与遥控应用

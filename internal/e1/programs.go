@@ -22,6 +22,7 @@ const (
 	KindClock    = "clock"
 	KindHook     = "hook"
 	KindUploader = "uploader"
+	KindAtvv     = "atvv"
 )
 
 // Device destinations, mirroring the Mac app (Pipeline+WiFi.swift).
@@ -33,6 +34,14 @@ const (
 	DestUploaderNew = "/userdata/e1wifi/e1wifi.new"
 	DestConfig      = "/userdata/e1wifi/config.json"
 	DestUploaded    = "/userdata/e1wifi/state/uploaded"
+
+	// DestAtvv is the BLE ATVV daemon: it makes the pen advertise itself as a
+	// Xiaomi-style remote so VoiceStickPlus pairs it and its record key drives
+	// voice input. DestAtvvLog is where the daemon's output is kept for debug.
+	DestAtvvDir = "/userdata/e1atvv"
+	DestAtvv    = "/userdata/e1atvv/e1atvv"
+	DestAtvvNew = "/userdata/e1atvv/e1atvv.new"
+	DestAtvvLog = "/userdata/e1atvv/e1atvv.log"
 )
 
 // PenRecState is the live recording state the optional pen-side hook (PoC-C)
@@ -43,8 +52,10 @@ const PenRecState = "/userdata/e1sync/state/recording"
 const componentsCommand = "echo SYNC=$(md5sum /userdata/e1sync/e1sync.sh 2>/dev/null | cut -c1-32); " +
 	"echo HOOK=$(md5sum /userdata/cfg/rockchip_test/auto_reboot.sh 2>/dev/null | cut -c1-32); " +
 	"echo WIFI=$(md5sum /userdata/e1wifi/e1wifi 2>/dev/null | cut -c1-32); " +
+	"echo ATVV=$(md5sum /userdata/e1atvv/e1atvv 2>/dev/null | cut -c1-32); " +
 	"echo WIFIVER=$(grep -o 'e1wifi [0-9.]* started' /userdata/e1wifi/log 2>/dev/null | tail -1 | cut -d' ' -f2); " +
-	"kill -0 $(cat /tmp/e1sync.pid 2>/dev/null) 2>/dev/null && echo SYNC_RUNNING; pidof e1wifi >/dev/null && echo WIFI_RUNNING"
+	"kill -0 $(cat /tmp/e1sync.pid 2>/dev/null) 2>/dev/null && echo SYNC_RUNNING; pidof e1wifi >/dev/null && echo WIFI_RUNNING; " +
+	"pidof e1atvv >/dev/null && echo ATVV_RUNNING"
 
 // ProgramsOf reads what is installed on the pen and whether it matches the
 // copies this binary carries.
@@ -79,8 +90,13 @@ func ProgramsOf(ctx context.Context, c *adb.Client, d Device) (Programs, error) 
 	if err != nil {
 		return p, err
 	}
+	haveAtvv, err := assets.MD5(assets.Atvv)
+	if err != nil {
+		return p, err
+	}
 	p.Clock = componentState(value("SYNC"), haveClock)
 	p.Hook = componentState(value("HOOK"), haveHook)
+	p.Atvv = componentState(value("ATVV"), haveAtvv)
 	p.UploaderVer = value("WIFIVER")
 	switch {
 	case value("WIFI") == "":
@@ -101,6 +117,8 @@ func ProgramsOf(ctx context.Context, c *adb.Client, d Device) (Programs, error) 
 			p.ClockRunning = true
 		case "WIFI_RUNNING":
 			p.UploaderRun = true
+		case "ATVV_RUNNING":
+			p.AtvvRun = true
 		}
 	}
 	return p, nil
@@ -209,8 +227,10 @@ func Install(ctx context.Context, c *adb.Client, d Device, o InstallOptions) (st
 		return installHook(ctx, c, d, logf)
 	case KindUploader:
 		return installUploader(ctx, c, d, o.Credentials, logf)
+	case KindAtvv:
+		return installAtvv(ctx, c, d, logf)
 	default:
-		return "", fmt.Errorf("unknown program %q (want clock, hook or uploader)", o.Kind)
+		return "", fmt.Errorf("unknown program %q (want clock, hook, uploader or atvv)", o.Kind)
 	}
 }
 
@@ -309,6 +329,28 @@ func installUploader(ctx context.Context, c *adb.Client, d Device, creds Credent
 	return "uploader installed and running", nil
 }
 
+func installAtvv(ctx context.Context, c *adb.Client, d Device, logf LogFunc) (string, error) {
+	stop := "mkdir -p " + DestAtvvDir + "; kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; true"
+	if _, err := c.Shell(ctx, d.Serial, stop); err != nil {
+		return "", err
+	}
+	if err := pushAsset(ctx, c, d, assets.Atvv, DestAtvvNew, logf); err != nil {
+		return "", err
+	}
+	cmd := "mv " + DestAtvvNew + " " + DestAtvv + " && chmod 755 " + DestAtvv + " && sync && " +
+		"(setsid " + DestAtvv + " </dev/null >>" + DestAtvvLog + " 2>&1 &); sleep 2; pidof e1atvv"
+	res, err := c.ShellTimeout(ctx, d.Serial, cmd, 60*time.Second)
+	if err != nil {
+		return "", err
+	}
+	running := strings.TrimSpace(res.Out) != ""
+	logf("atvv daemon installed (running=%v)", running)
+	if !running {
+		return "atvv daemon installed but not running; see " + DestAtvvLog + " on the pen", nil
+	}
+	return "atvv daemon installed and advertising", nil
+}
+
 // Uninstall removes a program from the pen.
 func Uninstall(ctx context.Context, c *adb.Client, d Device, kind string, logf LogFunc) (string, error) {
 	if logf == nil {
@@ -347,8 +389,19 @@ func Uninstall(ctx context.Context, c *adb.Client, d Device, kind string, logf L
 			return "", fmt.Errorf("uninstall failed: %s", strings.TrimSpace(res.Err))
 		}
 		return "boot hook removed", nil
+	case KindAtvv:
+		cmd := "kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; rm -rf " + DestAtvvDir + "; sync; echo OK"
+		res, err := c.Shell(ctx, d.Serial, cmd)
+		if err != nil {
+			return "", err
+		}
+		if !strings.Contains(res.Out, "OK") {
+			return "", fmt.Errorf("uninstall failed: %s", strings.TrimSpace(res.Err))
+		}
+		logf("atvv daemon uninstalled")
+		return "atvv daemon uninstalled", nil
 	default:
-		return "", fmt.Errorf("unknown program %q (want clock, hook or uploader)", kind)
+		return "", fmt.Errorf("unknown program %q (want clock, hook, uploader or atvv)", kind)
 	}
 }
 
@@ -366,8 +419,11 @@ func Start(ctx context.Context, c *adb.Client, d Device, kind string, logf LogFu
 	case KindUploader:
 		cmd = "(setsid " + DestUploader + " </dev/null >/dev/null 2>&1 &); sleep 2; true"
 		check = "pidof e1wifi >/dev/null && echo RUNNING"
+	case KindAtvv:
+		cmd = "(setsid " + DestAtvv + " </dev/null >>" + DestAtvvLog + " 2>&1 &); sleep 2; true"
+		check = "pidof e1atvv >/dev/null && echo RUNNING"
 	default:
-		return "", fmt.Errorf("cannot start %q (want clock or uploader)", kind)
+		return "", fmt.Errorf("cannot start %q (want clock, uploader or atvv)", kind)
 	}
 	if _, err := c.Shell(ctx, d.Serial, cmd); err != nil {
 		return "", err

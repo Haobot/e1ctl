@@ -52,6 +52,7 @@ func newProgramsListCmd() *cobra.Command {
 			}
 			cmd.Println()
 			cmd.Printf("hook     %s\n", p.Hook)
+			cmd.Printf("atvv     %-10s %s\n", p.Atvv, running(p.AtvvRun))
 			return nil
 		},
 	}
@@ -65,13 +66,13 @@ func newProgramsInstallCmd() *cobra.Command {
 		ossFile string
 	)
 	cmd := &cobra.Command{
-		Use:   "install <clock|uploader|hook>",
+		Use:   "install <clock|uploader|hook|atvv>",
 		Short: "install or update a program on the pen",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind := args[0]
-			if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindHook {
-				return UsageError("unknown program %q (want clock, uploader or hook)", kind)
+			if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindHook && kind != e1.KindAtvv {
+				return UsageError("unknown program %q (want clock, uploader, hook or atvv)", kind)
 			}
 			a, err := app()
 			if err != nil {
@@ -105,13 +106,13 @@ func newProgramsInstallCmd() *cobra.Command {
 func newProgramsUninstallCmd() *cobra.Command {
 	var serial string
 	cmd := &cobra.Command{
-		Use:   "uninstall <clock|uploader|hook>",
+		Use:   "uninstall <clock|uploader|hook|atvv>",
 		Short: "remove a program from the pen",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind := args[0]
-			if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindHook {
-				return UsageError("unknown program %q (want clock, uploader or hook)", kind)
+			if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindHook && kind != e1.KindAtvv {
+				return UsageError("unknown program %q (want clock, uploader, hook or atvv)", kind)
 			}
 			a, err := app()
 			if err != nil {
@@ -138,13 +139,13 @@ func newProgramsUninstallCmd() *cobra.Command {
 func newProgramsStartCmd() *cobra.Command {
 	var serial string
 	cmd := &cobra.Command{
-		Use:   "start <clock|uploader>",
+		Use:   "start <clock|uploader|atvv>",
 		Short: "start an installed program that is not running",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind := args[0]
-			if kind != e1.KindClock && kind != e1.KindUploader {
-				return UsageError("cannot start %q (want clock or uploader)", kind)
+			if kind != e1.KindClock && kind != e1.KindUploader && kind != e1.KindAtvv {
+				return UsageError("cannot start %q (want clock, uploader or atvv)", kind)
 			}
 			a, err := app()
 			if err != nil {

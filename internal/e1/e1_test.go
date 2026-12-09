@@ -93,11 +93,11 @@ func TestPrograms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Clock != StateCurrent || p.Hook != StateCurrent || p.Uploader != StateCurrent {
+	if p.Clock != StateCurrent || p.Hook != StateCurrent || p.Uploader != StateCurrent || p.Atvv != StateCurrent {
 		t.Errorf("states = %+v, want all current", p)
 	}
-	if !p.ClockRunning || !p.UploaderRun {
-		t.Errorf("running = %v/%v", p.ClockRunning, p.UploaderRun)
+	if !p.ClockRunning || !p.UploaderRun || !p.AtvvRun {
+		t.Errorf("running = %v/%v/%v", p.ClockRunning, p.UploaderRun, p.AtvvRun)
 	}
 	if p.UploaderVer == "" {
 		t.Error("uploader version is empty")

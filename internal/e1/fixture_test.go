@@ -65,12 +65,18 @@ func writeComponents(dir string) error {
 	if err != nil {
 		return err
 	}
+	atvvSum, err := assets.MD5(assets.Atvv)
+	if err != nil {
+		return err
+	}
 	body := "SYNC=" + clockSum + "\n" +
 		"HOOK=" + hookSum + "\n" +
 		"WIFI=" + uploaderSum + "\n" +
+		"ATVV=" + atvvSum + "\n" +
 		"WIFIVER=" + assets.UploaderVersion + "\n" +
 		"SYNC_RUNNING\n" +
-		"WIFI_RUNNING\n"
+		"WIFI_RUNNING\n" +
+		"ATVV_RUNNING\n"
 	return os.WriteFile(filepath.Join(dir, "components.txt"), []byte(body), 0o644)
 }
 

@@ -61,8 +61,8 @@ const (
 	StateOutdated ComponentState = "outdated"
 )
 
-// Programs is the health of the three programs we install on the pen, matching
-// the Mac app's PenComponents.
+// Programs is the health of the programs we install on the pen, matching the
+// Mac app's PenComponents.
 type Programs struct {
 	Clock        ComponentState `json:"clock"`
 	ClockRunning bool           `json:"clockRunning"`
@@ -70,11 +70,14 @@ type Programs struct {
 	UploaderRun  bool           `json:"uploaderRunning"`
 	UploaderVer  string         `json:"uploaderVersion"`
 	Hook         ComponentState `json:"hook"`
+	Atvv         ComponentState `json:"atvv"`
+	AtvvRun      bool           `json:"atvvRunning"`
 }
 
 // AnyOutdated reports whether any component is outdated.
 func (p Programs) AnyOutdated() bool {
-	return p.Clock == StateOutdated || p.Uploader == StateOutdated || p.Hook == StateOutdated
+	return p.Clock == StateOutdated || p.Uploader == StateOutdated ||
+		p.Hook == StateOutdated || p.Atvv == StateOutdated
 }
 
 // StoreCounts is the store view the status command needs. internal/store

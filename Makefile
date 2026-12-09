@@ -1,7 +1,8 @@
 # e1ctl — control a Sogou E1 recorder over USB (adb) on Linux.
 #
-# The binary embeds the pen-side programs (e1sync.sh, auto_reboot.sh and the
-# e1wifi uploader), so a normal `make` only needs the Go toolchain.
+# The binary embeds the pen-side programs (e1sync.sh, auto_reboot.sh, the
+# e1wifi uploader and the e1atvv BLE daemon), so a normal `make` only needs the
+# Go toolchain.
 
 BIN      := e1ctl
 SRC      := ./cmd/e1ctl
@@ -17,8 +18,11 @@ ASSETS   := internal/assets
 PEN_DIR        ?=
 PEN_SRC        ?= $(if $(PEN_DIR),$(PEN_DIR)/e1wifi,./pen/e1wifi)
 ASSET_UPLOADER := $(ASSETS)/e1wifi-arm64
+# Pen-side ATVV daemon (BLE peripheral that speaks the Xiaomi remote protocol).
+ATVV_SRC       ?= ./pen/e1atvv
+ASSET_ATVV     := $(ASSETS)/e1atvv-arm64
 
-.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-discovery-test pen-discovery-build gui gui-windows gui-package dist dist-clean release
+.PHONY: all build test race fmt vet clean install install-plugin pen-uploader refresh-uploader check-uploader pen-e1atvv check-e1atvv pen-discovery-test pen-discovery-build gui gui-windows gui-package dist dist-clean release
 
 all: build
 
@@ -46,9 +50,29 @@ check-uploader:
 	fi
 	@md5sum "$(ASSET_UPLOADER)"
 
+# pen-e1atvv rebuilds the arm64 ATVV daemon from Go source and embeds it in
+# internal/assets. The daemon makes the pen a BLE peripheral speaking the
+# Xiaomi remote (ATVV) protocol, so VoiceStickPlus recognises it as a remote.
+pen-e1atvv:
+	@test -f "$(ATVV_SRC)/main.go" || { echo "e1atvv source not found: $(ATVV_SRC)" >&2; exit 1; }
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	  (cd "$(ATVV_SRC)" && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+	    go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$$tmp/e1atvv-arm64" .); \
+	  install -m755 "$$tmp/e1atvv-arm64" "$(ASSET_ATVV).new"; \
+	  mv -f "$(ASSET_ATVV).new" "$(ASSET_ATVV)"; \
+	  echo "built $(ASSET_ATVV):"; md5sum "$(ASSET_ATVV)"
+
+# check-e1atvv verifies the embedded daemon is a linux/arm64 binary.
+check-e1atvv:
+	@if ! go version -m "$(ASSET_ATVV)" | grep -q 'GOARCH=arm64'; then \
+	  echo "$(ASSET_ATVV) is not a linux/arm64 binary" >&2; exit 1; \
+	fi
+	@md5sum "$(ASSET_ATVV)"
+
 test:
 	go test ./...
 	@if [ -d ./pen/e1wifi ]; then (cd ./pen/e1wifi && go test ./...); fi
+	@if [ -d ./pen/e1atvv ]; then (cd ./pen/e1atvv && go test ./...); fi
 	@if [ -d ./examples/e1-discovery/discover ]; then (cd ./examples/e1-discovery/discover && go test ./...); fi
 
 # pen-discovery builds/tests the nested Go module under examples/e1-discovery.

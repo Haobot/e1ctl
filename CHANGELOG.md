@@ -14,6 +14,16 @@ publishes the GitHub release.
 
 ### Added
 
+- The `atvv` pen program: `e1ctl programs install|start|uninstall atvv` deploys
+  a small daemon (`pen/e1atvv`, embedded as `e1atvv-arm64`) that turns the pen
+  into a BLE peripheral advertising the Xiaomi remote (ATVV) profile under the
+  name `RC-XXXX`. Its record key is relayed as the ATVV voice button (debounced
+  on the pen), so a host that speaks the profile — VoiceStickPlus on macOS —
+  sees the pen as a Bluetooth voice remote: a long press starts voice input and
+  the audio is recognised and typed on the host. The daemon re-registers its
+  advert after BlueZ releases it, so the host can reconnect. `programs list`
+  reports it by MD5 like the other scripts, and the HTTP API accepts `atvv` on
+  install/start/uninstall.
 - Live recording state in the HTTP API. When the optional pen-side recorder
   hook (see the `e1-re` repository) is installed, `GET /v1/status` carries a
   `recorder` object (`recording`, `path`, `since`) and `GET /v1/events` streams

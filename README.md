@@ -64,6 +64,8 @@ accept the host's RSA key.
 | `/userdata/e1sync/state/clock_status` | `rtc_ok` / `synced` / `estimated` |
 | `/userdata/cfg/rockchip_test/auto_reboot.sh` | boot hook, sourced by the vendor's `S98_lunch_init` |
 | `/userdata/e1wifi/e1wifi` | WiFi uploader (optional; needs OSS credentials) |
+| `/userdata/e1atvv/e1atvv` | BLE ATVV daemon (optional; advertises the pen as a voice remote) |
+| `/userdata/e1atvv/e1atvv.log` | the ATVV daemon's log |
 
 Writes are confined to `/userdata` (plus the vendor hook path above). `e1ctl`
 never writes to a recording or to the database.
@@ -291,6 +293,7 @@ e1ctl programs list
 e1ctl programs install clock      # e1sync.sh + boot hook, then start it
 e1ctl programs install hook       # boot hook only (repair after a firmware change)
 e1ctl programs install uploader   # needs OSS credentials in the environment
+e1ctl programs install atvv       # BLE daemon: the pen acts as a voice remote
 e1ctl programs start clock
 e1ctl programs uninstall clock
 ```
@@ -310,6 +313,15 @@ false` to turn this off.
   every boot.
 - **uploader** is optional. Without credentials `e1ctl` refuses to write a
   `config.json` rather than push a broken one.
+- **atvv** is optional. It runs a small daemon on the pen that registers a BLE
+  peripheral advertising the Xiaomi remote (ATVV) profile under the name
+  `RC-XXXX`, and relays the record key's press/release as the ATVV voice button.
+  A host that speaks that profile — e.g. **VoiceStickPlus** on macOS — then sees
+  the pen as a Bluetooth voice remote: a long press on the record key starts
+  voice input, and the audio is recognised and typed on the host. The key is
+  debounced on the pen, and the daemon re-registers its advert after BlueZ frees
+  it, so the host can reconnect. This is USB-deployed (`e1ctl programs install
+  atvv`, no Bluetooth involved) but the feature itself is over Bluetooth.
 
 ---
 
@@ -321,7 +333,7 @@ e1ctl status                     # battery, clock, WiFi, uploader, free space
 e1ctl list [--json] [--since …]  # recordings on the pen, with sync state
 e1ctl sync [--min-duration N] [--dry-run] [--device SERIAL]
 e1ctl pull <id> [--output DIR]   # copy one recording
-e1ctl programs list|install|uninstall|start <clock|uploader|hook>
+e1ctl programs list|install|uninstall|start <clock|uploader|hook|atvv>
 e1ctl serve [--addr 127.0.0.1:8787]
 e1ctl discover [--service _e1ctl._tcp] [--domain local.] [--interface IF] [--timeout 5s]
 e1ctl pens [--json]                  # the server's pen registry
@@ -352,9 +364,9 @@ GET  /v1/pens/{serial|sn}
 POST /v1/pens/{serial|sn}/connect      # manual `adb connect` for a network pen
 DELETE /v1/pens/{serial|sn}            # forget, and disconnect a network pen
 GET  /v1/programs[?device=SERIAL]
-POST /v1/programs/{kind}/install       # kind: clock | uploader | hook
-POST /v1/programs/{kind}/start         # kind: clock | uploader
-DELETE /v1/programs/{kind}             # kind: clock | uploader | hook
+POST /v1/programs/{kind}/install       # kind: clock | uploader | hook | atvv
+POST /v1/programs/{kind}/start         # kind: clock | uploader | atvv
+DELETE /v1/programs/{kind}             # kind: clock | uploader | hook | atvv
 GET  /v1/events                        # SSE: sync progress + pen events + recording
 ```
 
@@ -560,7 +572,7 @@ dialog. Transcription and summary are serialised: one job runs at a time.
 | Time uncertainty | year < 2024 or `clock_status == estimated` |
 | Pen clock | compared with this host on every connection; set from the host when off by more than `clock_max_drift` or `estimated` |
 | Destination | `<audio_dir>/<device>/yyyy-MM/<basename>`, oldest first |
-| Pen programs | clock script and hook by MD5; uploader by version from its log |
+| Pen programs | clock script, hook and ATVV daemon by MD5; uploader by version from its log |
 | Uploader notice | copied paths are appended to `/userdata/e1wifi/state/uploaded` |
 
 ## 9. Security notes
@@ -605,18 +617,22 @@ The pen-side uploader source is vendored at `pen/e1wifi` (from
 no separate toolchain is needed:
 
 ```sh
-./build.sh                  # rebuild the arm64 uploader, then build e1ctl
+./build.sh                  # rebuild the arm64 programs, then build e1ctl
 SKIP_UPLOADER=1 ./build.sh  # keep the prebuilt internal/assets/e1wifi-arm64
+SKIP_ATVV=1 ./build.sh      # keep the prebuilt internal/assets/e1atvv-arm64
 PEN_DIR=/path/to/yinloo/pen ./build.sh   # build from an upstream checkout
 make pen-uploader           # rebuild/embed just the uploader
 make refresh-uploader       # same target under its old name
 make check-uploader         # verify arch and version against pen/e1wifi
+make pen-e1atvv             # rebuild/embed just the ATVV daemon (pen/e1atvv)
+make check-e1atvv           # verify the embedded ATVV daemon is linux/arm64
 go build ./cmd/e1ctl        # host build only, uses the current asset
 make install                # binary, systemd unit, udev rule, example config
 ```
 
 The `e1ctl` binary is static and embeds the pen-side programs (`e1sync.sh`,
-`auto_reboot.sh`, `e1wifi-arm64`), so a deployed host needs nothing else.
+`auto_reboot.sh`, `e1wifi-arm64`, `e1atvv-arm64`), so a deployed host needs
+nothing else. The ATVV daemon source is vendored at `pen/e1atvv`.
 
 Go cross-compilation for other pen programs also needs nothing beyond the Go
 toolchain:
@@ -684,7 +700,7 @@ internal/server/      HTTP API, auth, SSE
 internal/mdns/        mDNS/DNS-SD advertisement and address selection
 internal/cli/         cobra command tree
 internal/gui/         GUI app: engine attach/start, views, tray, settings
-internal/assets/      embedded e1sync.sh, auto_reboot.sh, e1wifi-arm64
+internal/assets/      embedded e1sync.sh, auto_reboot.sh, e1wifi-arm64, e1atvv-arm64
 testdata/             fake adb, synthetic database, golden JSON
 examples/e1-hello/   native-menu demo app
 examples/e1-discovery/ pen-side mDNS browser and remote-control app
