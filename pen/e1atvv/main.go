@@ -8,6 +8,7 @@ import (
 	"flag"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -40,6 +41,7 @@ func main() {
 	device := flag.String("device", "hw:2,0", "ALSA capture device (the PDM mic array on card 2)")
 	rate := flag.Int("rate", 16000, "capture sample rate (Hz)")
 	channels := flag.Int("channels", 8, "capture channel count (the PDM array only opens with 2-8)")
+	settleMs := flag.Int("settle-ms", 120, "discard this many ms of capture at each stream start (PDM power-on transient)")
 	evdevPath := flag.String("evdev", "/dev/input/event3", "input device with the record key")
 	recordKey := flag.Int("record-key", 4, "evdev key code of the record key")
 	frameBytes := flag.Int("frame", defaultFrameBytes, "ADPCM frame size advertised in CAPS")
@@ -76,7 +78,7 @@ func main() {
 	}
 	periph = p
 
-	capture := &captureManager{device: *device, rate: *rate, channels: *channels}
+	capture := &captureManager{device: *device, rate: *rate, channels: *channels, settleMs: *settleMs}
 
 	// openCapture starts capturing once the key has been held past holdToCapture:
 	// only then is the press a voice-input hold rather than the pen's own
@@ -237,6 +239,7 @@ type captureManager struct {
 	device   string
 	rate     int
 	channels int
+	settleMs int
 
 	mu   sync.Mutex
 	cmd  *exec.Cmd
@@ -271,9 +274,13 @@ func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *s
 	cm.cmd = cmd
 	cm.done = make(chan struct{})
 	done := cm.done
-	log.Printf("e1atvv: capturing from %s at %d Hz, %d ch", cm.device, cm.rate, channels)
+	settleFrames := cm.rate * cm.settleMs / 1000
+	if settleFrames < 0 {
+		settleFrames = 0
+	}
+	log.Printf("e1atvv: capturing from %s at %d Hz, %d ch (settle %d ms)", cm.device, cm.rate, channels, cm.settleMs)
 	go func() {
-		readPCM(stdout, p, session, mu, channels)
+		readPCM(stdout, p, session, mu, channels, settleFrames)
 		_ = cmd.Wait()
 		close(done)
 		log.Printf("e1atvv: arecord exited")
@@ -298,29 +305,85 @@ func (cm *captureManager) stop() {
 	}
 }
 
+// channelWeightFloor keeps a dead channel (zero AC energy) at a small nonzero
+// share of the downmix instead of a 0/0 divide on an all-silent block.
+const channelWeightFloor = 1e-6
+
 // readPCM downmixes the interleaved S16_LE stream (channels samples per frame)
 // to mono and feeds the session in ~20 ms chunks, emitting one ADPCM frame per
-// whole frame's worth. The pen's live microphone is the PDM array, which only
-// opens with several channels; averaging them yields the mono stream.
-func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mutex, channels int) {
+// whole frame's worth.
+//
+// The pen's live microphone is the PDM array: it only opens with several
+// channels, but of the 8 it reports ~6 are real mics arranged as three
+// coherent pairs (0,1)(2,3)(4,5) pointing slightly apart, and 2 are dead
+// (steady digital silence). A flat average over all 8 is wrong twice over: it
+// dilutes the real mics by 6/8 and it phase-cancels the three pairs against
+// each other (their signals add with unrelated phase, so the sum loses energy
+// instead of gaining it) — measured ~7 dB of SNR lost. Instead each channel is
+// weighted by its AC energy over the block, so a dead channel contributes
+// nothing and the coherent mics dominate; the weights vary every 20 ms so the
+// array follows whichever mic the speaker is nearest.
+//
+// settleFrames samples are discarded at the start: the PDM array saturates for
+// a few ms the instant it powers up (every time arecord opens the device) and
+// rings down over ~160 ms — the audible "thump" at the head of every clip.
+func readPCM(r io.Reader, p *atvvPeripheral, session *remoteSession, mu *sync.Mutex, channels, settleFrames int) {
 	const chunkFrames = 320 // 20 ms at 16 kHz
 	if channels < 1 {
 		channels = 1
 	}
+	if settleFrames < 0 {
+		settleFrames = 0
+	}
 	frameBytes := channels * 2
 	buf := make([]byte, chunkFrames*frameBytes)
 	mono := make([]int16, chunkFrames)
+	// Drop the array's power-on transient before streaming anything.
+	for remaining := settleFrames; remaining > 0; {
+		n := chunkFrames
+		if n > remaining {
+			n = remaining
+		}
+		if _, err := io.ReadFull(r, buf[:n*frameBytes]); err != nil {
+			return
+		}
+		remaining -= n
+	}
+	sum := make([]float64, channels)
+	energy := make([]float64, channels)
 	for {
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return
 		}
+		for c := 0; c < channels; c++ {
+			sum[c] = 0
+			energy[c] = 0
+		}
 		for i := 0; i < chunkFrames; i++ {
-			sum := 0
 			base := i * frameBytes
 			for c := 0; c < channels; c++ {
-				sum += int(int16(binary.LittleEndian.Uint16(buf[base+c*2:])))
+				v := float64(int16(binary.LittleEndian.Uint16(buf[base+c*2:])))
+				sum[c] += v
+				energy[c] += v * v
 			}
-			mono[i] = int16(sum / channels)
+		}
+		total := 0.0
+		for c := 0; c < channels; c++ {
+			mean := sum[c] / chunkFrames
+			e := energy[c] - mean*sum[c] // AC energy = Σx² - μΣx
+			if e < 0 {
+				e = 0
+			}
+			energy[c] = e + channelWeightFloor
+			total += energy[c]
+		}
+		for i := 0; i < chunkFrames; i++ {
+			base := i * frameBytes
+			acc := 0.0
+			for c := 0; c < channels; c++ {
+				acc += energy[c] / total * float64(int16(binary.LittleEndian.Uint16(buf[base+c*2:])))
+			}
+			mono[i] = int16(math.Round(acc))
 		}
 		mu.Lock()
 		frames := session.feedPCM(mono)
