@@ -68,6 +68,8 @@ func main() {
 	}
 	periph = p
 
+	capture := &captureManager{device: *device, rate: *rate}
+
 	press := func() {
 		mu.Lock()
 		frames := session.press()
@@ -77,6 +79,13 @@ func main() {
 			if err := periph.notifyControl(f); err != nil {
 				log.Printf("e1atvv: control notify: %v", err)
 			}
+		}
+		// Only open the microphone when a host is actually listening: otherwise
+		// capturing would contend with the pen's own recorder for no benefit.
+		if periph.hasAudioSubscriber() {
+			capture.start(periph, session, &mu)
+		} else {
+			log.Printf("e1atvv: no audio subscriber, skipping capture")
 		}
 	}
 	release := func() {
@@ -89,6 +98,7 @@ func main() {
 				log.Printf("e1atvv: control notify: %v", err)
 			}
 		}
+		capture.stop()
 	}
 
 	go func() {
@@ -97,12 +107,11 @@ func main() {
 		}
 	}()
 
-	go captureLoop(periph, session, &mu, *device, *rate)
-
 	sigc := make(chan os.Signal, 1)
 	signal.Notify(sigc, syscall.SIGINT, syscall.SIGTERM)
 	<-sigc
 	log.Printf("e1atvv: shutting down")
+	capture.stop()
 	p.stop()
 }
 
@@ -172,30 +181,68 @@ func watchKeys(path string, key uint16, onPress, onRelease func()) error {
 	}
 }
 
-// captureLoop runs arecord continuously and pushes mono samples into the
-// session. It restarts arecord if it dies.
-func captureLoop(p *atvvPeripheral, session *remoteSession, mu *sync.Mutex, device string, rate int) {
-	for {
-		cmd := exec.Command("arecord",
-			"-D", device, "-f", "S16_LE", "-r", strconv.Itoa(rate),
-			"-c", "2", "-t", "raw", "-q", "-")
-		stdout, err := cmd.StdoutPipe()
-		if err != nil {
-			log.Printf("e1atvv: arecord pipe: %v", err)
-			time.Sleep(time.Second)
-			continue
-		}
-		cmd.Stderr = os.Stderr
-		if err := cmd.Start(); err != nil {
-			log.Printf("e1atvv: start arecord on %s: %v", device, err)
-			time.Sleep(time.Second)
-			continue
-		}
-		log.Printf("e1atvv: capturing from %s at %d Hz", device, rate)
+// captureManager runs arecord only while a voice stream is active. The ALSA
+// capture device is exclusive on the pen: holding it open continuously (as an
+// always-on capture would) makes the pen's own recorder fail to open the
+// microphone — its timer runs but no audio is captured. So the device is opened
+// on press and released on release.
+type captureManager struct {
+	device string
+	rate   int
+
+	mu   sync.Mutex
+	cmd  *exec.Cmd
+	done chan struct{}
+}
+
+// start opens the capture device and pumps mono samples into the session. It is
+// a no-op if a capture is already running.
+func (cm *captureManager) start(p *atvvPeripheral, session *remoteSession, mu *sync.Mutex) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	if cm.cmd != nil {
+		return
+	}
+	cmd := exec.Command("arecord",
+		"-D", cm.device, "-f", "S16_LE", "-r", strconv.Itoa(cm.rate),
+		"-c", "2", "-t", "raw", "-q", "-")
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		log.Printf("e1atvv: arecord pipe: %v", err)
+		return
+	}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		log.Printf("e1atvv: start arecord on %s: %v", cm.device, err)
+		return
+	}
+	cm.cmd = cmd
+	cm.done = make(chan struct{})
+	done := cm.done
+	log.Printf("e1atvv: capturing from %s at %d Hz", cm.device, cm.rate)
+	go func() {
 		readPCM(stdout, p, session, mu)
 		_ = cmd.Wait()
-		log.Printf("e1atvv: arecord exited, restarting")
-		time.Sleep(500 * time.Millisecond)
+		close(done)
+		log.Printf("e1atvv: arecord exited")
+	}()
+}
+
+// stop terminates the running capture, if any, and waits for it to exit so the
+// device is free before the pen's recorder or the next press can open it.
+func (cm *captureManager) stop() {
+	cm.mu.Lock()
+	cmd := cm.cmd
+	done := cm.done
+	cm.cmd = nil
+	cm.done = nil
+	cm.mu.Unlock()
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	_ = cmd.Process.Kill()
+	if done != nil {
+		<-done
 	}
 }
 

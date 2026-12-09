@@ -63,6 +63,7 @@ type atvvPeripheral struct {
 	adapter dbus.ObjectPath
 	appPath dbus.ObjectPath
 	advPath dbus.ObjectPath
+	name    string
 
 	// onTxWrite is called with each host write to the TX characteristic.
 	onTxWrite func([]byte)
@@ -97,6 +98,7 @@ func startAtvv(adapter dbus.ObjectPath, localName string, onTx func([]byte)) (*a
 		adapter:   adapter,
 		appPath:   dbus.ObjectPath(appBase),
 		advPath:   advPath,
+		name:      localName,
 		onTxWrite: onTx,
 		lastValue: map[dbus.ObjectPath][]byte{},
 		reAdv:     make(chan struct{}, 1),
@@ -106,22 +108,85 @@ func startAtvv(adapter dbus.ObjectPath, localName string, onTx func([]byte)) (*a
 		return nil, err
 	}
 
-	adapterObj := conn.Object(bluezService, adapter)
-	if call := adapterObj.Call(gattManagerIface+".RegisterApplication", 0,
-		p.appPath, map[string]dbus.Variant{}); call.Err != nil {
-		return nil, fmt.Errorf("register GATT application: %w", call.Err)
+	if err := p.registerApplication(); err != nil {
+		return nil, err
 	}
 	log.Printf("e1atvv: GATT application registered at %s", p.appPath)
 
-	if err := p.registerAdvertisement(); err != nil {
-		_ = adapterObj.Call(gattManagerIface+".UnregisterApplication", 0, p.appPath)
-		return nil, fmt.Errorf("register advertisement: %w", err)
-	}
-	log.Printf("e1atvv: advertising as %q on %s", localName, adapter)
+	// bluetoothd can restart under us; it then forgets every registration while
+	// our exported objects and D-Bus connection survive. Re-register both so the
+	// pen never advertises a device with no GATT services.
+	go p.watchBluezRestarts()
 
+	// The advertisement is best-effort. BlueZ refuses to register one while a
+	// host is already connected, and the pen need not be discoverable then
+	// anyway, but a registration failure must not kill the daemon: keep it up
+	// and let the supervisor register the advertisement as soon as BlueZ allows
+	// it (e.g. right after the host disconnects).
 	go p.advertisingSupervisor()
+	if err := p.registerAdvertisement(); err != nil {
+		log.Printf("e1atvv: advertisement not registered yet: %v (retrying)", err)
+		p.scheduleReAdvertise()
+	} else {
+		log.Printf("e1atvv: advertising as %q on %s", localName, adapter)
+	}
 
 	return p, nil
+}
+
+// registerApplication registers the exported GATT object tree with BlueZ. It is
+// safe to call again after a bluetoothd restart (the previous registration is
+// gone by then); calling it while already registered returns an error the
+// caller may log and ignore.
+func (p *atvvPeripheral) registerApplication() error {
+	adapterObj := p.conn.Object(bluezService, p.adapter)
+	if err := adapterObj.Call(gattManagerIface+".RegisterApplication", 0,
+		p.appPath, map[string]dbus.Variant{}).Err; err != nil {
+		return fmt.Errorf("register GATT application: %w", err)
+	}
+	return nil
+}
+
+// watchBluezRestarts re-registers the GATT application and the advertisement
+// whenever bluetoothd comes back up. A restart wipes every registration BlueZ
+// held for us, but our exported objects and the D-Bus connection survive, so
+// without re-registering the pen keeps advertising a device whose service
+// discovery comes back empty — the host then sees "service missing" and drops
+// the link. NameOwnerChanged on org.bluez is the reliable signal for this.
+func (p *atvvPeripheral) watchBluezRestarts() {
+	ch := make(chan *dbus.Signal, 8)
+	p.conn.Signal(ch)
+	defer p.conn.RemoveSignal(ch)
+
+	if err := p.conn.AddMatchSignal(
+		dbus.WithMatchObjectPath("/org/freedesktop/DBus"),
+		dbus.WithMatchInterface("org.freedesktop.DBus"),
+		dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, bluezService),
+	); err != nil {
+		log.Printf("e1atvv: watch bluetoothd restarts: %v", err)
+		return
+	}
+
+	for sig := range ch {
+		if p.isStopping() {
+			return
+		}
+		// NameOwnerChanged carries (name, oldOwner, newOwner); an empty new
+		// owner means bluetoothd went away and we wait for the next signal.
+		if len(sig.Body) < 3 {
+			continue
+		}
+		newOwner, _ := sig.Body[2].(string)
+		if newOwner == "" {
+			continue
+		}
+		log.Printf("e1atvv: bluetoothd restarted; re-registering GATT application and advertisement")
+		if err := p.registerApplication(); err != nil {
+			log.Printf("e1atvv: re-register GATT application: %v", err)
+		}
+		p.scheduleReAdvertise()
+	}
 }
 
 // registerAdvertisement (re)registers the LE advertisement at advPath. It is
@@ -132,31 +197,44 @@ func (p *atvvPeripheral) registerAdvertisement() error {
 		p.advPath, map[string]dbus.Variant{}).Err
 }
 
-// advertisingSupervisor re-registers the advertisement whenever BlueZ releases
-// it. Without this the pen goes dark the moment BlueZ frees the instance after
-// a host disconnect, and the host can never find it again.
+// scheduleReAdvertise asks the supervisor to (re)register the advertisement,
+// coalescing repeats so only one attempt is ever pending.
+func (p *atvvPeripheral) scheduleReAdvertise() {
+	select {
+	case p.reAdv <- struct{}{}:
+	default:
+	}
+}
+
+// advertisingSupervisor re-registers the advertisement whenever it is missing.
+// BlueZ releases the instance when the host disconnects (a peripheral that
+// wants to stay reachable must register again), and it refuses registration
+// while a host is connected — so an attempt can fail and is retried until it
+// succeeds. Without this the pen goes dark the moment BlueZ frees the instance
+// and the host can never find it again.
 func (p *atvvPeripheral) advertisingSupervisor() {
 	for range p.reAdv {
-		if p.isStopping() {
-			return
-		}
-		// Give BlueZ a moment to finish tearing the old instance down.
-		time.Sleep(500 * time.Millisecond)
-		if p.isStopping() {
-			return
-		}
-		if err := p.registerAdvertisement(); err != nil {
-			log.Printf("e1atvv: re-register advertisement: %v", err)
-			time.Sleep(time.Second)
+		// Retry until the advertisement registers or we shut down. BlueZ may
+		// reject it while a host is still connected; the next attempt after the
+		// connection drops will succeed.
+		for !p.isStopping() {
+			time.Sleep(2 * time.Second)
 			if p.isStopping() {
 				return
 			}
 			if err := p.registerAdvertisement(); err != nil {
-				log.Printf("e1atvv: re-register advertisement failed: %v", err)
+				log.Printf("e1atvv: advertisement not registered yet: %v", err)
 				continue
 			}
+			log.Printf("e1atvv: advertising as %q on %s", p.name, p.adapter)
+			// Drop a token queued while we were registering, so a stale request
+			// does not make us register again while already advertising.
+			select {
+			case <-p.reAdv:
+			default:
+			}
+			break
 		}
-		log.Printf("e1atvv: advertisement re-registered")
 	}
 }
 
@@ -164,6 +242,15 @@ func (p *atvvPeripheral) isStopping() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.stopping
+}
+
+// hasAudioSubscriber reports whether a host has subscribed to the Audio
+// characteristic. Without one there is nobody to stream to, and opening the
+// microphone would needlessly contend with the pen's own recorder.
+func (p *atvvPeripheral) hasAudioSubscriber() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.audioSubscribed
 }
 
 // stop unregisters the advertisement and the GATT application.
@@ -431,9 +518,6 @@ func (a *advertisement) Release() *dbus.Error {
 		return nil
 	}
 	log.Printf("e1atvv: advertisement released by BlueZ, scheduling re-register")
-	select {
-	case a.p.reAdv <- struct{}{}:
-	default: // a re-register is already pending; coalesce
-	}
+	a.p.scheduleReAdvertise()
 	return nil
 }
