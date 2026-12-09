@@ -21,7 +21,8 @@ publishes the GitHub release.
   on the pen), so a host that speaks the profile — VoiceStickPlus on macOS —
   sees the pen as a Bluetooth voice remote: a long press starts voice input and
   the audio is recognised and typed on the host. The daemon re-registers its
-  advert after BlueZ releases it, so the host can reconnect. `programs list`
+  advert after BlueZ releases it, so the host can reconnect. Installing it also
+  installs the boot hook, so the daemon starts on every boot. `programs list`
   reports it by MD5 like the other scripts, and the HTTP API accepts `atvv` on
   install/start/uninstall.
 - Live recording state in the HTTP API. When the optional pen-side recorder

@@ -293,7 +293,7 @@ e1ctl programs list
 e1ctl programs install clock      # e1sync.sh + boot hook, then start it
 e1ctl programs install hook       # boot hook only (repair after a firmware change)
 e1ctl programs install uploader   # needs OSS credentials in the environment
-e1ctl programs install atvv       # BLE daemon: the pen acts as a voice remote
+e1ctl programs install atvv       # BLE daemon: the pen acts as a voice remote (starts on boot)
 e1ctl programs start clock
 e1ctl programs uninstall clock
 ```
@@ -309,8 +309,8 @@ pen's clock with this host's and, if the pen is off by more than
 from the host and writes the RTC back in UTC. A pen already within tolerance is
 left untouched, so a network-synced pen is never disturbed. Set `sync_clock:
 false` to turn this off.
-- **hook** makes the clock script (and the uploader, if installed) start on
-  every boot.
+- **hook** makes the clock script (and the uploader and ATVV daemon, if
+  installed) start on every boot.
 - **uploader** is optional. Without credentials `e1ctl` refuses to write a
   `config.json` rather than push a broken one.
 - **atvv** is optional. It runs a small daemon on the pen that registers a BLE
@@ -320,7 +320,8 @@ false` to turn this off.
   the pen as a Bluetooth voice remote: a long press on the record key starts
   voice input, and the audio is recognised and typed on the host. The key is
   debounced on the pen, and the daemon re-registers its advert after BlueZ frees
-  it, so the host can reconnect. This is USB-deployed (`e1ctl programs install
+  it, so the host can reconnect. Installing it also installs the boot hook, so
+  the daemon starts on every boot. This is USB-deployed (`e1ctl programs install
   atvv`, no Bluetooth involved) but the feature itself is over Bluetooth.
 
 ---

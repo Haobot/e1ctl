@@ -52,6 +52,13 @@ func main() {
 	var mu sync.Mutex // guards session
 	var periph *atvvPeripheral
 
+	// holdMu guards held/holdTimer and serialises opening the microphone against
+	// releasing the key, so a press/release landing on the hold threshold cannot
+	// leave a capture running after the key is up.
+	var holdMu sync.Mutex
+	var held bool
+	var holdTimer *time.Timer
+
 	onTx := func(b []byte) {
 		mu.Lock()
 		frames := session.handleTx(b)
@@ -71,6 +78,25 @@ func main() {
 
 	capture := &captureManager{device: *device, rate: *rate, channels: *channels}
 
+	// openCapture starts capturing once the key has been held past holdToCapture:
+	// only then is the press a voice-input hold rather than the pen's own
+	// recorder toggle. Runs from the hold timer; holdMu makes it a no-op if the
+	// key was released first.
+	openCapture := func() {
+		holdMu.Lock()
+		defer holdMu.Unlock()
+		if !held {
+			return
+		}
+		// Only open the microphone when a host is actually listening; otherwise
+		// there is nobody to stream to.
+		if periph.hasAudioSubscriber() {
+			capture.start(periph, session, &mu)
+		} else {
+			log.Printf("e1atvv: no audio subscriber, skipping capture")
+		}
+	}
+
 	press := func() {
 		mu.Lock()
 		frames := session.press()
@@ -81,13 +107,18 @@ func main() {
 				log.Printf("e1atvv: control notify: %v", err)
 			}
 		}
-		// Only open the microphone when a host is actually listening: otherwise
-		// capturing would contend with the pen's own recorder for no benefit.
-		if periph.hasAudioSubscriber() {
-			capture.start(periph, session, &mu)
-		} else {
-			log.Printf("e1atvv: no audio subscriber, skipping capture")
+		// Delay opening the microphone: a quick tap is the pen's own recorder's
+		// start/pause toggle, and the PDM array is the very microphone that
+		// recorder uses, so grabbing it on a tap makes the pen's recording fail
+		// to start. The host takes the same holdToCapture window to tell a tap
+		// from a hold, so the stream begins right as it confirms voice input.
+		holdMu.Lock()
+		held = true
+		if holdTimer != nil {
+			holdTimer.Stop()
 		}
+		holdTimer = time.AfterFunc(holdToCapture, openCapture)
+		holdMu.Unlock()
 	}
 	release := func() {
 		mu.Lock()
@@ -99,7 +130,14 @@ func main() {
 				log.Printf("e1atvv: control notify: %v", err)
 			}
 		}
+		holdMu.Lock()
+		held = false
+		if holdTimer != nil {
+			holdTimer.Stop()
+			holdTimer = nil
+		}
 		capture.stop()
+		holdMu.Unlock()
 	}
 
 	go func() {
@@ -123,6 +161,14 @@ func main() {
 // Edges closer together than this are dropped, so one press yields exactly one
 // press/release pair while a genuine hold (hundreds of ms) passes through.
 const keyDebounce = 50 * time.Millisecond
+
+// holdToCapture is how long the record key must be held before the daemon opens
+// the microphone. The PDM array is the same microphone the pen's own recorder
+// uses, and a quick tap is that recorder's start/pause toggle: opening the mic
+// on a tap steals the device and the pen's recording then fails (its timer runs
+// but no audio is captured). The host takes the same 300 ms to tell a tap from
+// a hold, so the stream begins right as it confirms voice input.
+const holdToCapture = 300 * time.Millisecond
 
 // keyDebouncer folds the raw EV_KEY edges of one key into clean press/release
 // edges. An edge is forwarded only when the key has been in the opposite state
@@ -186,7 +232,7 @@ func watchKeys(path string, key uint16, onPress, onRelease func()) error {
 // capture device is exclusive on the pen: holding it open continuously (as an
 // always-on capture would) makes the pen's own recorder fail to open the
 // microphone — its timer runs but no audio is captured. So the device is opened
-// on press and released on release.
+// once the key is held past holdToCapture and released when the key comes up.
 type captureManager struct {
 	device   string
 	rate     int

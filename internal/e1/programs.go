@@ -333,11 +333,17 @@ func installAtvv(ctx context.Context, c *adb.Client, d Device, logf LogFunc) (st
 	// rm -f clears a stale file at the directory path (e.g. an earlier manual
 	// drop of the binary), which would otherwise make mkdir a no-op and the
 	// push fail with "Not a directory".
-	stop := "kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; rm -f " + DestAtvvDir + "; mkdir -p " + DestAtvvDir + "; true"
+	stop := "kill $(pidof e1atvv 2>/dev/null) 2>/dev/null; rm -f " + DestAtvvDir + "; " +
+		"mkdir -p " + DestAtvvDir + " /userdata/cfg/rockchip_test; true"
 	if _, err := c.Shell(ctx, d.Serial, stop); err != nil {
 		return "", err
 	}
 	if err := pushAsset(ctx, c, d, assets.Atvv, DestAtvvNew, logf); err != nil {
+		return "", err
+	}
+	// The boot hook starts the daemon on every boot, so installing atvv also
+	// makes it survive a restart.
+	if err := pushAsset(ctx, c, d, assets.Hook, DestHook, logf); err != nil {
 		return "", err
 	}
 	cmd := "mv " + DestAtvvNew + " " + DestAtvv + " && chmod 755 " + DestAtvv + " && sync && " +
@@ -351,7 +357,7 @@ func installAtvv(ctx context.Context, c *adb.Client, d Device, logf LogFunc) (st
 	if !running {
 		return "atvv daemon installed but not running; see " + DestAtvvLog + " on the pen", nil
 	}
-	return "atvv daemon installed and advertising", nil
+	return "atvv daemon installed and advertising (starts on boot)", nil
 }
 
 // Uninstall removes a program from the pen.

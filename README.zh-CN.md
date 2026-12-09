@@ -277,7 +277,7 @@ e1ctl programs list
 e1ctl programs install clock      # e1sync.sh + 开机钩子，然后启动
 e1ctl programs install hook       # 仅安装开机钩子（固件变更后修复用）
 e1ctl programs install uploader   # 需要环境中有 OSS 凭据
-e1ctl programs install atvv       # BLE 守护进程：让笔充当语音遥控器
+e1ctl programs install atvv       # BLE 守护进程：让笔充当语音遥控器（开机自启）
 e1ctl programs start clock
 e1ctl programs uninstall clock
 ```
@@ -292,7 +292,7 @@ e1ctl programs uninstall clock
 已经在容差范围内的笔不会被改动，因此已由网络同步的笔不会被干扰。设置
 `sync_clock: false` 可关闭此功能。
 
-- **hook** 让时钟脚本（以及已安装的上传器）在每次开机时启动。
+- **hook** 让时钟脚本（以及已安装的上传器和 ATVV 守护进程）在每次开机时启动。
 - **uploader** 是可选的。没有凭据时，`e1ctl` 会拒绝写入 `config.json`，
   而不是推一份坏配置。
 - **atvv** 是可选的。它在笔上运行一个小守护进程，注册一个 BLE 外设，以
@@ -300,7 +300,8 @@ e1ctl programs uninstall clock
   语音按键。支持该档案的宿主机（如 macOS 上的 **VoiceStickPlus**）便会把笔
   视为蓝牙语音遥控器：长按录音键即启动语音输入，音频在宿主机上识别并键入。
   按键在笔端去抖，且守护进程会在 BlueZ 释放广播后重新注册，使宿主机能重连。
-  安装走 USB（`e1ctl programs install atvv`，不涉及蓝牙），但功能本身走蓝牙。
+  安装它会一并安装开机钩子，因此守护进程每次开机都会启动。安装走 USB
+  （`e1ctl programs install atvv`，不涉及蓝牙），但功能本身走蓝牙。
 
 ---
 

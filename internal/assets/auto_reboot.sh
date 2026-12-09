@@ -11,3 +11,8 @@ fi
 if [ -x /userdata/e1wifi/e1wifi ]; then
   /userdata/e1wifi/e1wifi </dev/null >/dev/null 2>&1 &
 fi
+# BLE ATVV daemon: the pen advertises as a voice remote so VoiceStickPlus pairs
+# it (delete /userdata/e1atvv to remove)
+if [ -x /userdata/e1atvv/e1atvv ]; then
+  /userdata/e1atvv/e1atvv </dev/null >>/userdata/e1atvv/e1atvv.log 2>&1 &
+fi
