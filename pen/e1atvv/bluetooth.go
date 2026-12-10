@@ -131,6 +131,10 @@ func startAtvv(adapter dbus.ObjectPath, localName string, onTx func([]byte)) (*a
 		log.Printf("e1atvv: advertising as %q on %s", localName, adapter)
 	}
 
+	// Baseline: a fresh daemon has no subscriber, so clear any stale pairing
+	// state left by a previous run before the pen's UI reads it.
+	writePairState(false)
+
 	return p, nil
 }
 
@@ -464,8 +468,10 @@ func (c *gattChar) StartNotify() *dbus.Error {
 	case roleControl:
 		c.p.controlSubscribed = true
 	}
+	connected := c.p.audioSubscribed || c.p.controlSubscribed
 	c.p.mu.Unlock()
 	log.Printf("e1atvv: host subscribed %s", c.path)
+	writePairState(connected)
 	return nil
 }
 
@@ -477,8 +483,10 @@ func (c *gattChar) StopNotify() *dbus.Error {
 	case roleControl:
 		c.p.controlSubscribed = false
 	}
+	connected := c.p.audioSubscribed || c.p.controlSubscribed
 	c.p.mu.Unlock()
 	log.Printf("e1atvv: host unsubscribed %s", c.path)
+	writePairState(connected)
 	return nil
 }
 

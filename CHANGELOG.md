@@ -32,6 +32,12 @@ publishes the GitHub release.
   <pressed>`), and the daemon reads the pen's recording state so those two keys
   keep their stock meaning while it records. The evdev key codes are
   configurable with `-mark-key` (default 2) and `-stop-key` (default 3).
+- Pairing feedback for the pen's own UI. The `atvv` daemon writes
+  `/userdata/e1sync/state/pairing` (single-line JSON `{"hostConnected":…,
+  "since":…}`, sibling of the recorder hook's `state/recording`) whenever a host
+  subscribes to or unsubscribes from its notify characteristics, and clears it
+  to `false` at startup. A pen-side UI reads that file to turn "waiting for
+  pairing" into "paired".
 - Live recording state in the HTTP API. When the optional pen-side recorder
   hook (see the `e1-re` repository) is installed, `GET /v1/status` carries a
   `recorder` object (`recording`, `path`, `since`) and `GET /v1/events` streams

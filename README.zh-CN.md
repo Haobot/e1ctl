@@ -302,6 +302,8 @@ e1ctl programs uninstall clock
   未在录音时，Mark 键发送回车、Stop 键发送退格，长按 Stop 则按宿主机按键映射
   的连发节拍连续删除（守护进程读取笔端录音状态，故录音时这两个键保持原有
   含义）。按键在笔端去抖，且守护进程会在 BlueZ 释放广播后重新注册，使宿主机能重连。
+  当宿主机订阅守护进程的 notify 特征（即已配对并在接收）时，守护进程会把它写进
+  `/userdata/e1sync/state/pairing`，供笔端 UI 显示配对反馈。
   安装它会一并安装开机钩子，因此守护进程每次开机都会启动。安装走 USB
   （`e1ctl programs install atvv`，不涉及蓝牙），但功能本身走蓝牙。
 

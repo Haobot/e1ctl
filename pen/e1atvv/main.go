@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -194,6 +195,40 @@ func penRecordingAt(path string) bool {
 		return false
 	}
 	return st.Recording
+}
+
+// pairStatePath mirrors "a host has paired and subscribed over ATVV" to a file
+// the pen's own QML reads (sibling of the recorder hook's state/recording). The
+// pen shows "waiting for pairing" until it flips to hostConnected, then
+// "paired". A missing file reads as not paired.
+const pairStatePath = "/userdata/e1sync/state/pairing"
+
+// writePairState persists the current pairing state as single-line JSON. It is
+// called on every ATVV subscribe/unsubscribe and once at startup (baseline
+// false). Failures are logged, never fatal: the on-pen feedback is cosmetic and
+// must not take the daemon down. since is Unix milliseconds (0 when not
+// connected).
+func writePairState(connected bool) { writePairStateAt(pairStatePath, connected) }
+
+func writePairStateAt(path string, connected bool) {
+	st := struct {
+		HostConnected bool  `json:"hostConnected"`
+		Since         int64 `json:"since"`
+	}{HostConnected: connected}
+	if connected {
+		st.Since = time.Now().UnixMilli()
+	}
+	b, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		log.Printf("e1atvv: pairing state dir: %v", err)
+		return
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		log.Printf("e1atvv: pairing state write: %v", err)
+	}
 }
 
 // keyRelay forwards Mark/Stop key edges to the host as ATVV key frames, but only

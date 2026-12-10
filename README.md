@@ -324,8 +324,11 @@ false` to turn this off.
   daemon reads the pen's recording state, so those two keys keep their stock
   meaning while it records). The key is
   debounced on the pen, and the daemon re-registers its advert after BlueZ frees
-  it, so the host can reconnect. Installing it also installs the boot hook, so
-  the daemon starts on every boot. This is USB-deployed (`e1ctl programs install
+  it, so the host can reconnect. When a host subscribes to the daemon's notify
+  characteristics (i.e. it has paired and is listening), the daemon mirrors that
+  to `/userdata/e1sync/state/pairing`, so the pen's own UI can show pairing
+  feedback. Installing it also installs the boot hook, so the
+  daemon starts on every boot. This is USB-deployed (`e1ctl programs install
   atvv`, no Bluetooth involved) but the feature itself is over Bluetooth.
 
 ---

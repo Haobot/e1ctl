@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -107,6 +108,38 @@ func TestPenRecordingAtParsesFlag(t *testing.T) {
 		if got := penRecordingAt(path); got != tc.want {
 			t.Fatalf("%s: penRecordingAt=%v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestWritePairStateRoundTrip: the writer emits single-line JSON with the
+// hostConnected flag and a since stamp only while connected.
+func TestWritePairStateRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+
+	path := filepath.Join(dir, "sub", "pairing")
+	writePairStateAt(path, false)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	if string(b) != `{"hostConnected":false,"since":0}` {
+		t.Fatalf("disconnected state = %s", b)
+	}
+
+	writePairStateAt(path, true)
+	b, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	var st struct {
+		HostConnected bool  `json:"hostConnected"`
+		Since         int64 `json:"since"`
+	}
+	if err := json.Unmarshal(b, &st); err != nil {
+		t.Fatalf("unmarshal %s: %v", b, err)
+	}
+	if !st.HostConnected || st.Since <= 0 {
+		t.Fatalf("connected state = %s, want hostConnected=true since>0", b)
 	}
 }
 
